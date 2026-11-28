@@ -10,7 +10,8 @@ Your devices and files in one place, as a single program:
 | `network` | Every device | Encrypted private network between your devices |
 | `hub` | A server every device can reach | Sign-in of devices, relay, hub dashboard |
 
-The network is described in [NETWORK.md](NETWORK.md). Linux only for now.
+The network is described in [NETWORK.md](NETWORK.md). The server and network
+run on Linux only for now; Windows computers and Android phones can back up.
 
 ## Set up a home server
 
@@ -25,7 +26,7 @@ You need an Ubuntu or Debian computer (64-bit PC) on your home network.
 3. On any device at home open `https://mediator.local:8444`, or the numbered
    address it printed. The browser warns once, because the certificate is the
    server's own. Enter the setup code and choose your name and password.
-4. Open **Phones**, press **Show pairing code** and scan the square with the
+4. Open **Backups**, press **Show pairing code** and scan the square with the
    phone's camera.
 
 If `mediator.local` does not open on a device, use the numbered address. To give
@@ -81,7 +82,7 @@ keeping their dates. It never deletes anything, on either side. It needs Android
 10 or newer.
 
 1. Connect the phone to the same Wi-Fi as the server.
-2. In the web app open **Phones** and press **Show pairing code**.
+2. In the web app open **Backups** and press **Show pairing code**.
 3. Scan the square with the phone's camera and open the link. Accept the
    certificate warning.
 4. Press **Download the app** and install it (Android asks you to allow this).
@@ -91,7 +92,7 @@ Without a camera, install the app from the same page and type the address and
 code into it.
 
 A paired phone can only add files to its own backup folder: it cannot read,
-change or delete anything. Remove a lost phone on the **Phones** page. The app
+change or delete anything. Remove a lost phone on the **Backups** page. The app
 learns the server's addresses and name, and tries each, so a changed number is
 usually found by the name. Reserving the number in your router is still the
 surest way.
@@ -100,6 +101,27 @@ Build the app with `powershell -File android\build.ps1` (Java 17 and the Android
 SDK). It is signed with a key in `%USERPROFILE%\.mediator`: back that folder up,
 because updates need the same key. Rebuild the server afterwards, which carries
 the app inside it.
+
+## Windows backup
+
+MEDIA-TOR Backup copies chosen folders of a Windows 10 or 11 computer to
+`Files / Computer backup / <computer>`. It needs no administrator rights.
+
+1. In the web app open **Backups**, choose **Windows app** to download it, and
+   run it. Windows warns because the program is not signed: choose **More info**,
+   then **Run anyway**.
+2. Agree to install. An icon appears near the clock and the settings page opens.
+3. On the web app press **Show pairing code**, copy the link for a Windows
+   computer, paste it into the settings page and press **Connect**.
+4. Choose the folders and press **Start backing up**.
+
+It looks for new and changed files every 30 minutes, and on **Back up now**. It
+only copies: nothing on the computer is changed, and deleting a file keeps the
+server's copy. A changed file takes its name on the server, and the earlier
+version stays in the Trash for 30 days. It leaves out temporary files,
+`node_modules` folders, files kept only online by cloud services, and links to
+other places. A file another program has locked is tried again later. Remove it
+from Windows' list of apps; backed-up files stay on the server.
 
 ## Changing the network
 
@@ -173,8 +195,8 @@ regularly. There are no automatic backups yet.
 
 ## Not in this version
 
-Sharing folders between devices, search across devices, Windows and Android
-support, share links, file versions and automatic backups.
+Sharing folders between devices, search across devices, Windows and Android on
+the private network, share links, and automatic backups of the server itself.
 
 ## Development
 
@@ -184,7 +206,9 @@ Needs Go 1.25 or newer.
 go test ./...
 ```
 
-Build for Linux from PowerShell (use `386` for a 32-bit PC):
+Build everything into `dist/`, including the one-file installer, from Git Bash
+or Linux with `sh deploy/build.sh`. Or only the Linux server, from PowerShell
+(use `386` for a 32-bit PC):
 
 ```powershell
 $env:GOOS="linux"; $env:GOARCH="amd64"; $env:CGO_ENABLED="0"
@@ -192,8 +216,8 @@ go build -trimpath -ldflags="-s -w" -o dist/mediator-linux-amd64 .
 Remove-Item Env:GOOS, Env:GOARCH, Env:CGO_ENABLED
 ```
 
-Then make the one-file installer, from Git Bash or Linux:
-`sh deploy/package.sh`
+A server built this way offers the Windows app only if
+`web/mediator-backup.exe` was built first, as `deploy/build.sh` does.
 
 | Folder | Contents |
 |---|---|
@@ -207,6 +231,8 @@ Then make the one-file installer, from Git Bash or Linux:
 | `web` | Web interface, built into the program |
 | `deploy` | Installer and Linux service files |
 | `android` | The phone backup app |
-| `internal/phones` | Paired phones |
+| `internal/phones` | Paired phones and computers |
+| `internal/backup`, `internal/backupapp` | Backing up a computer: engine and settings page |
+| `cmd/mediator-backup` | The Windows backup program |
 | `internal/qr` | The square code for pairing |
 | `internal/mdns` | The server's name on the home network |

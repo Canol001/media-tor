@@ -202,7 +202,7 @@ app.render = () => { view.render(); drawTools(); };
 
 // --- Title and tools ---
 
-const titles = { recent: 'Recent', starred: 'Starred', trash: 'Trash', search: 'Search results', overview: 'Overview', devices: 'Devices', activity: 'Activity', phones: 'Phone backup' };
+const titles = { recent: 'Recent', starred: 'Starred', trash: 'Trash', search: 'Search results', overview: 'Overview', devices: 'Devices', activity: 'Activity', phones: 'Device backup' };
 
 function drawTitle() {
   const { place, path } = state.route;

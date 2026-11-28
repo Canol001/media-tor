@@ -35,10 +35,23 @@ Open the same address on any computer and sign in. Upload by dragging files onto
 the page; view pictures, play music and video, and download. Nothing needs to be
 installed. **Overview** shows how the server is doing.
 
-## 4. Back up your phone
+## 4. Back up a Windows computer
+
+1. On that computer, open the server's page, go to **Backups** and download the
+   **Windows app**. Run it. Windows warns about unsigned programs: choose
+   **More info**, then **Run anyway**.
+2. Agree to install. The settings page opens.
+3. In the server's page press **Show pairing code** and copy the link for a
+   Windows computer. Paste it into the settings page and press **Connect**.
+4. Tick your folders and press **Start backing up**.
+
+New and changed files are copied every 30 minutes to **Files → Computer
+backup**. Nothing on your computer is changed or deleted.
+
+## 5. Back up your phone
 
 1. Connect the phone to the same Wi-Fi as the server.
-2. On the computer open **Phones** and press **Show pairing code**.
+2. On the computer open **Backups** and press **Show pairing code**.
 3. Scan the square with the phone's camera, open the link and accept the warning.
 4. Press **Download the app** and install it. Android may ask you to allow apps
    from your browser, or warn that the app is not from the Play Store.
@@ -68,7 +81,7 @@ only copies: it never deletes anything.
 
 ## Not possible yet
 
-Phone backup and browsing work **at home**. Reaching the server from elsewhere
+Backups and browsing work **at home**. Reaching the server from elsewhere
 needs a rented server and currently joins only Linux computers (see
 [NETWORK.md](NETWORK.md)). Searching across several devices and managing disks
 are not built yet.

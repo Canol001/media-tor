@@ -36,6 +36,8 @@ type server struct {
 	record  *activity.Log
 	phones  *phoneSupport // nil if phones cannot back up here
 	first   *firstRun     // nil if accounts are made only on the command line
+
+	windowsApp bool // the web files include the Windows backup program
 }
 
 type userHandler func(w http.ResponseWriter, r *http.Request, user string)
@@ -90,6 +92,9 @@ func New(a *auth.Store, d *drive.Drive, web fs.FS, options ...Option) http.Handl
 		mux.Handle(pattern, s.signedIn(h))
 	}
 	mux.Handle("GET /", http.FileServerFS(web))
+	if info, err := fs.Stat(web, WindowsApp); err == nil && !info.IsDir() {
+		s.windowsApp = true
+	}
 	s.phoneRoutes(mux)
 
 	// Refuses state-changing requests sent by other websites.

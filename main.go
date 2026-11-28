@@ -69,6 +69,7 @@ func main() {
 func init() {
 	// So that Android offers to install the downloaded app.
 	_ = mime.AddExtensionType(".apk", "application/vnd.android.package-archive")
+	_ = mime.AddExtensionType(".exe", "application/vnd.microsoft.portable-executable")
 }
 
 func run(args []string) error {

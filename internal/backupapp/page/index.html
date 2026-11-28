@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MEDIA-TOR Backup</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <h1><img src="icon.svg" alt="" width="22" height="22"> MEDIA-TOR Backup</h1>
+    <p id="gone" class="notice" hidden></p>
+
+    <section id="connect" hidden>
+      <h2>Connect to your server</h2>
+      <p>In your server’s web page open <b>Backups</b>, press <b>Show pairing code</b>, and copy the link for a Windows computer.</p>
+      <form id="link-form">
+        <label>Pairing link
+          <input name="link" autocomplete="off" spellcheck="false" placeholder="https://…/pair.html#…">
+        </label>
+        <details>
+          <summary>Type the address and code instead</summary>
+          <label>Server address <input name="address" autocomplete="off" spellcheck="false" placeholder="192.168.1.20:8444"></label>
+          <label>Pairing code <input name="code" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX"></label>
+        </details>
+        <label>Name for this computer <input name="name" autocomplete="off" maxlength="40"></label>
+        <button class="primary">Connect</button>
+      </form>
+    </section>
+
+    <section id="state" hidden>
+      <h2 id="headline"></h2>
+      <p id="detail"></p>
+      <progress id="bar" max="100" hidden></progress>
+      <ul id="problems" class="problems"></ul>
+      <div class="row">
+        <button id="run" class="primary">Back up now</button>
+        <button id="pause"></button>
+      </div>
+    </section>
+
+    <section id="folders" hidden>
+      <h2 id="folders-title">Folders</h2>
+      <p id="folders-help"></p>
+      <ul id="folder-list"></ul>
+      <div class="row">
+        <button id="add">Add folder…</button>
+        <button id="start" class="primary" hidden>Start backing up</button>
+      </div>
+      <p class="muted">Files are only copied. Nothing on this computer is changed or deleted, and deleting a file here keeps the server’s copy. When a file changes, the server keeps the earlier version in its Trash for 30 days. Temporary files, “node_modules” folders and files kept only online are left out.</p>
+    </section>
+
+    <section id="settings" hidden>
+      <h2>Settings</h2>
+      <p id="server"></p>
+      <label id="autostart-label" class="check"><input id="autostart" type="checkbox"> Start when I sign in to Windows</label>
+      <div class="row">
+        <button id="disconnect">Disconnect…</button>
+        <button id="quit">Quit</button>
+        <button id="uninstall">Uninstall…</button>
+      </div>
+    </section>
+
+    <p id="error" class="error" role="alert"></p>
+  </main>
+</body>
+</html>

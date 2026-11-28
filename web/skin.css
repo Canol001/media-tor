@@ -222,6 +222,9 @@ select.range, .filter {
 
 .scan { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-bottom: 10px; }
 .scan p { display: grid; gap: 4px; flex: 1 1 180px; }
+.pair-link { display: grid; gap: 4px; margin-bottom: 10px; }
+.copy-row { display: flex; gap: 6px; }
+.copy-row input { flex: 1; min-width: 0; padding: 4px 8px; color: var(--text); background: var(--field); border: 1px solid var(--line); }
 .qr { width: 232px; height: 232px; flex: none; shape-rendering: crispEdges; }
 
 .pair-page { height: auto; padding: 16px; }

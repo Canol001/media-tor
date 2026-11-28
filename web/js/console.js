@@ -253,7 +253,7 @@ function drawTree() {
       ...devices.flatMap((d) => [
         item(d.key, 1, d.local ? 'monitor' : 'devices', d.name, hashFor('devices', d.key), statusOf(d), d.local),
         d.local ? item('files', 2, 'drive', 'Files', hashFor('drive'), null, false) : null,
-        d.local ? item('phones', 2, 'phone', 'Phones', '#/phones', null, false) : null,
+        d.local ? item('phones', 2, 'phone', 'Backups', '#/phones', null, false) : null,
       ]),
     ];
   });
@@ -307,7 +307,7 @@ const networkSections = (current) => frame([
   ['summary', 'Summary', 'info', hashFor('overview')],
   ['connect', 'Connect & manage', 'network', hashFor('devices', 'network')],
   ['activity', 'Activity', 'list', hashFor('activity')],
-  ['phones', 'Phones', 'phone', '#/phones'],
+  ['phones', 'Backups', 'phone', '#/phones'],
 ], current);
 
 function ring(label, value, detail) {
@@ -401,7 +401,21 @@ function activityPage() {
   return (m) => paint(list, m.activity, () => table(taskHeadings, taskRows(m.activity), 'Nothing yet.'));
 }
 
-// --- Phones ---
+// --- Phones and computers ---
+
+// A line of text with a button that copies it.
+function copyRow(text) {
+  const field = el('input', { readonly: true, value: text, onfocus: () => field.select() });
+  const button = el('button', {
+    type: 'button', class: 'button', onclick: async () => {
+      field.select();
+      // The clipboard is only offered to pages opened privately.
+      try { await navigator.clipboard.writeText(text); } catch { document.execCommand('copy'); }
+      button.textContent = 'Copied';
+    },
+  }, 'Copy');
+  return el('span', { class: 'copy-row' }, field, button);
+}
 
 // Draws a QR code. It is dark on white in every theme, so cameras can read it.
 function squareCode(rows) {
@@ -425,7 +439,8 @@ function squareCode(rows) {
 
 function phonesPage() {
   const { title, body } = networkSections('phones');
-  title.textContent = 'Phone backup';
+  title.textContent = 'Device backup';
+  let windowsApp = false; // whether this server offers the Windows program
   const pairing = el('div', { class: 'pairing', hidden: true });
   const list = el('div');
   let expires = 0;
@@ -443,36 +458,45 @@ function phonesPage() {
       pairing.replaceChildren(...[
         answer.qr ? el('div', { class: 'scan' }, squareCode(answer.qr),
           el('p', {}, el('strong', { text: 'Scan with the phone’s camera' }), 'Open the link it finds. Accept the one-time certificate warning, then follow the two steps.')) : null,
+        // The same link connects a computer.
+        windowsApp && answer.link ? el('label', { class: 'pair-link' },
+          el('strong', { text: 'On a Windows computer, paste this link into MEDIA-TOR Backup' }),
+          copyRow(answer.link)) : null,
         el('p', { class: 'muted', text: 'Or type these into the app:' }),
         el('dl', { class: 'facts' },
           el('dt', { text: 'Server address' }), el('dd', { text: address }),
           el('dt', { text: 'Pairing code' }), el('dd', {}, el('strong', { class: 'code', text: answer.code }))),
-        el('p', { class: 'muted', text: 'Valid for 10 minutes, for one phone.' }),
+        el('p', { class: 'muted', text: 'Valid for 10 minutes, for one device.' }),
       ].filter(Boolean));
     },
   }, 'Show pairing code');
+  const windowsLink = el('span', { hidden: true }, ' · ',
+    el('a', { class: 'link', href: '/mediator-backup.exe', download: 'MediatorBackup.exe' }, 'Windows app'));
   body.replaceChildren(
-    panel('Add a phone', null,
-      el('p', { text: 'Connect the phone to the same Wi-Fi as this server, then:' }),
+    panel('Add a phone or computer', null,
+      el('p', { text: 'Connect it to the same home network as this server, then:' }),
       show, pairing,
-      el('p', { class: 'muted' }, 'Using this page on the phone itself? ', el('a', { class: 'link', href: '/mediator-backup.apk', download: 'mediator-backup.apk' }, 'Download the app'))),
-    panel('Paired phones', el('span', { class: 'muted', text: 'Files arrive in the “Phone backup” folder' }), list));
+      el('p', { class: 'muted' }, 'Download: ',
+        el('a', { class: 'link', href: '/mediator-backup.apk', download: 'mediator-backup.apk' }, 'Android app'), windowsLink)),
+    panel('Paired devices', el('span', { class: 'muted', text: 'Files arrive in the “Phone backup” and “Computer backup” folders' }), list));
 
   return async (m, current) => {
     const answer = await attempt(api('GET', '/api/phones'));
     if (current !== view) return;
     if (answer.failed) {
-      paint(list, answer.failed, () => el('p', { class: 'muted', text: 'Phone backup is not switched on for this server.' }));
+      paint(list, answer.failed, () => el('p', { class: 'muted', text: 'Device backup is not switched on for this server.' }));
       return;
     }
-    // A new phone, or time running out, ends the code.
+    windowsApp = answer.windowsApp;
+    windowsLink.hidden = !windowsApp;
+    // A new device, or time running out, ends the code.
     if (!pairing.hidden && expires && (Date.now() > expires || (known >= 0 && answer.phones.length > known))) {
       pairing.hidden = true;
       expires = 0;
     }
     known = answer.phones.length;
-    paint(list, answer.phones, () => table(['Phone', 'Paired', 'Last seen', ''], answer.phones.map((p) => row([
-      el('span', { class: 'name-cell' }, icon('phone'), p.name),
+    paint(list, answer.phones, () => table(['Device', 'Paired', 'Last seen', ''], answer.phones.map((p) => row([
+      el('span', { class: 'name-cell' }, icon(p.kind === 'computer' ? 'monitor' : 'phone'), p.name),
       new Date(p.created).toLocaleString(), new Date(p.lastSeen).toLocaleString(),
       el('button', {
         class: 'link', onclick: async () => {
@@ -481,7 +505,7 @@ function phonesPage() {
           poll(session);
         },
       }, 'Remove'),
-    ])), 'No phones paired yet.'));
+    ])), 'No devices paired yet.'));
   };
 }
 

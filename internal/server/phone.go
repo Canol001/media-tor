@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"mediator/internal/drive"
@@ -16,8 +17,24 @@ import (
 	"mediator/internal/qr"
 )
 
-// BackupFolder holds what phones send, one folder for each phone.
-const BackupFolder = "Phone backup"
+// BackupFolder holds what phones send, and ComputerFolder what computers send,
+// one folder for each device.
+const (
+	BackupFolder   = "Phone backup"
+	ComputerFolder = "Computer backup"
+)
+
+// WindowsApp is the name of the Windows backup program among the web files. A
+// server built without it does not offer it.
+const WindowsApp = "mediator-backup.exe"
+
+// folderOf is where one device's files go.
+func folderOf(p phones.Phone) string {
+	if p.Kind == phones.Computer {
+		return ComputerFolder + "/" + p.Name
+	}
+	return BackupFolder + "/" + p.Name
+}
 
 const maxHave = 500
 
@@ -27,12 +44,18 @@ type phoneSupport struct {
 	port        int    // where it answers HTTPS
 	name        string // the server's name on the home network, if it has one
 	addresses   func() []netip.Prefix
+
+	mu     sync.Mutex
+	logged map[string]time.Time // when each computer's backup was last recorded
 }
 
 // WithPhones lets phones back up to this server over HTTPS. name is a name the
 // server answers to on the home network, or empty; addresses lists its numbers.
 func WithPhones(store *phones.Store, fingerprint string, port int, name string, addresses func() []netip.Prefix) Option {
-	return func(s *server) { s.phones = &phoneSupport{store, fingerprint, port, name, addresses} }
+	return func(s *server) {
+		s.phones = &phoneSupport{store: store, fingerprint: fingerprint, port: port, name: name,
+			addresses: addresses, logged: map[string]time.Time{}}
+	}
 }
 
 // reachable lists where a phone may find this server, best first. asked is the
@@ -107,6 +130,7 @@ func (s *server) phoneRoutes(mux *http.ServeMux) {
 func (s *server) phoneList(w http.ResponseWriter, _ *http.Request, user string) {
 	reply(w, http.StatusOK, map[string]any{
 		"phones": s.phones.store.List(user), "port": s.phones.port, "folder": BackupFolder,
+		"computerFolder": ComputerFolder, "windowsApp": s.windowsApp,
 	})
 }
 
@@ -160,7 +184,7 @@ func (s *server) phoneRemove(w http.ResponseWriter, r *http.Request, user string
 // --- From the phone ---
 
 func (s *server) phonePair(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Name, Proof string }
+	var in struct{ Name, Proof, Kind string }
 	if !decode(w, r, &in) {
 		return
 	}
@@ -168,7 +192,7 @@ func (s *server) phonePair(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		client = r.RemoteAddr
 	}
-	phone, token, proof, err := s.phones.store.Pair(client, in.Name, in.Proof, s.phones.fingerprint)
+	phone, token, proof, err := s.phones.store.Pair(client, in.Kind, in.Name, in.Proof, s.phones.fingerprint)
 	switch {
 	case errors.Is(err, phones.ErrCode):
 		reply(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
@@ -177,7 +201,11 @@ func (s *server) phonePair(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		fail(w, err)
 	default:
-		s.log(phone.User, "Paired phone", phone.Name+" from "+client, nil)
+		what := "Paired phone"
+		if phone.Kind == phones.Computer {
+			what = "Paired computer"
+		}
+		s.log(phone.User, what, phone.Name+" from "+client, nil)
 		asked, _, err := net.SplitHostPort(r.Host)
 		if err != nil {
 			asked = strings.Trim(r.Host, "[]")
@@ -214,15 +242,34 @@ func backupPath(p phones.Phone, relative string) (string, error) {
 	if err != nil || clean == "" {
 		return "", drive.ErrBadName
 	}
-	return BackupFolder + "/" + p.Name + "/" + clean, nil
+	return folderOf(p) + "/" + clean, nil
+}
+
+// logBackup records a file that arrived. A computer sends thousands, which would
+// push everything else out of the record, so only one in a while is noted.
+func (s *server) logBackup(p phones.Phone, path string) {
+	if p.Kind != phones.Computer {
+		s.log(p.User, "Phone backup", path, nil)
+		return
+	}
+	s.phones.mu.Lock()
+	recent := time.Since(s.phones.logged[p.ID]) < 10*time.Minute
+	if !recent {
+		s.phones.logged[p.ID] = time.Now()
+	}
+	s.phones.mu.Unlock()
+	if !recent {
+		s.log(p.User, "Computer backup", path, nil)
+	}
 }
 
 // phoneHave answers which of the files listed are not yet backed up.
 func (s *server) phoneHave(w http.ResponseWriter, r *http.Request, p phones.Phone) {
 	var in struct {
 		Files []struct {
-			Path string
-			Size int64
+			Path     string
+			Size     int64
+			Modified int64
 		}
 	}
 	if !decode(w, r, &in) {
@@ -239,7 +286,12 @@ func (s *server) phoneHave(w http.ResponseWriter, r *http.Request, p phones.Phon
 			fail(w, err)
 			return
 		}
-		have, err := s.drive.HasCopy(p.User, path, f.Size)
+		var have bool
+		if p.Kind == phones.Computer {
+			have, err = s.drive.HasVersion(p.User, path, f.Size, f.Modified)
+		} else {
+			have, err = s.drive.HasCopy(p.User, path, f.Size)
+		}
 		if err != nil {
 			fail(w, err)
 			return
@@ -265,13 +317,17 @@ func (s *server) phoneStart(w http.ResponseWriter, r *http.Request, p phones.Pho
 		fail(w, err)
 		return
 	}
-	u, err := s.drive.StartUpload(p.User, path, in.Size, in.Modified, drive.KeepDate)
+	options := []drive.UploadOption{drive.KeepDate}
+	if p.Kind == phones.Computer {
+		options = append(options, drive.ReplaceOld)
+	}
+	u, err := s.drive.StartUpload(p.User, path, in.Size, in.Modified, options...)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	if u.Done {
-		s.log(p.User, "Phone backup", u.Path, nil)
+		s.logBackup(p, u.Path)
 	}
 	reply(w, http.StatusOK, struct {
 		drive.Upload
@@ -287,7 +343,7 @@ func (s *server) phoneChunk(w http.ResponseWriter, r *http.Request, p phones.Pho
 	}
 	// A phone may only continue uploads into its own folder.
 	status, err := s.drive.UploadStatus(p.User, r.PathValue("id"))
-	if err == nil && !strings.HasPrefix(status.Path, BackupFolder+"/"+p.Name+"/") {
+	if err == nil && !strings.HasPrefix(status.Path, folderOf(p)+"/") {
 		err = drive.ErrBadInput
 	}
 	if err != nil {
@@ -303,7 +359,7 @@ func (s *server) phoneChunk(w http.ResponseWriter, r *http.Request, p phones.Pho
 		return
 	}
 	if u.Done {
-		s.log(p.User, "Phone backup", u.Path, nil)
+		s.logBackup(p, u.Path)
 	}
 	reply(w, http.StatusOK, u)
 }

@@ -85,13 +85,20 @@ func (d *Drive) Trash(user, p string) (string, error) {
 
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	id, _, err := moveToTrash(root, p)
+	return id, err
+}
+
+// moveToTrash moves the item at p, a cleaned path, and returns its ID in the
+// trash and the stars it had. The caller holds d.mu.
+func moveToTrash(root *os.Root, p string) (string, []string, error) {
 	info, err := root.Lstat(inFiles(p))
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	m := trashMeta{Path: p, Dir: info.IsDir(), Size: treeSize(root, inFiles(p)), Deleted: time.Now()}
 	if m.Stars, err = takeStars(root, p); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	id := newID()
 	err = func() error {
@@ -109,9 +116,9 @@ func (d *Drive) Trash(user, p string) (string, error) {
 	}()
 	if err != nil {
 		// The item has not moved: undo the rest.
-		return "", errors.Join(err, root.RemoveAll("trash/"+id), putStars(root, p, m.Stars))
+		return "", nil, errors.Join(err, root.RemoveAll("trash/"+id), putStars(root, p, m.Stars))
 	}
-	return id, nil
+	return id, m.Stars, nil
 }
 
 // TrashList returns the trash, most recently deleted first.

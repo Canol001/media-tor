@@ -316,6 +316,30 @@ func (d *Drive) HasCopy(user, p string, size int64) (bool, error) {
 	return false, nil
 }
 
+// HasVersion reports whether the file at p has this size and was last changed at
+// this time, in milliseconds. A changed file of the same size is another version.
+func (d *Drive) HasVersion(user, p string, size, modified int64) (bool, error) {
+	p, err := target(p)
+	if err != nil {
+		return false, err
+	}
+	root, err := d.open(user)
+	if err != nil {
+		return false, err
+	}
+	defer root.Close()
+	info, err := root.Stat(inFiles(p))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	// Disks keep times with different precision.
+	apart := info.ModTime().UnixMilli() - modified
+	return info.Mode().IsRegular() && info.Size() == size && apart > -2000 && apart < 2000, nil
+}
+
 // freeName returns p, or "name (2).ext" and so on if p is taken.
 func freeName(root *os.Root, p string) (string, error) {
 	dir, name := path.Split(p)

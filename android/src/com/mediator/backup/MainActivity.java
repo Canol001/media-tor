@@ -218,7 +218,7 @@ public final class MainActivity extends Activity {
     }
 
     private void drawConnect() {
-        text("In the MEDIA-TOR web page open Phones and press “Show pairing code”. Scan the square with your camera, "
+        text("In the MEDIA-TOR web page open Backups and press “Show pairing code”. Scan the square with your camera, "
                 + "or type what it shows here.", 15, 12);
         int plain = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
         EditText address = field("Server address", "192.168.1.20:8444", plain | InputType.TYPE_TEXT_VARIATION_URI);

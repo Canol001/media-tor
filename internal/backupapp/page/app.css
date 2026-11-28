@@ -1,0 +1,35 @@
+:root {
+  color-scheme: dark;
+  --back: #1b1b1b; --surface: #262626; --field: #333; --line: #404040;
+  --text: #f2f2f2; --muted: #a8a8a8; --accent: #3d9ad9; --bad: #ff8a80;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+body { font: 13px/1.45 helvetica, arial, sans-serif; color: var(--text); background: var(--back); padding: 16px; }
+main { max-width: 620px; margin: 0 auto; display: grid; gap: 12px; }
+h1 { display: flex; align-items: center; gap: 8px; font-size: 18px; }
+section { background: var(--surface); border: 1px solid var(--line); padding: 0 14px 14px; display: grid; gap: 10px; }
+h2 { margin: 0 -14px; padding: 8px 14px; font-size: 13px; color: var(--accent); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+form { display: grid; gap: 10px; }
+label { display: grid; gap: 3px; color: var(--muted); }
+details { display: grid; gap: 10px; }
+details label { margin-top: 8px; }
+summary { cursor: pointer; color: var(--accent); }
+input:not([type="checkbox"]) { width: 100%; padding: 6px 8px; font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--line); }
+button { min-height: 30px; padding: 0 16px; font: inherit; font-weight: bold; color: var(--text); background: var(--field); border: 1px solid var(--line); cursor: pointer; }
+a { color: var(--accent); }
+button.primary { color: #fff; background: var(--accent); border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+form button { justify-self: end; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+ul { list-style: none; }
+#folder-list li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+#folder-list label { display: flex; flex: 1; align-items: center; gap: 8px; color: var(--text); min-width: 0; }
+#folder-list span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.check { display: flex; align-items: center; gap: 8px; color: var(--text); }
+.muted { color: var(--muted); }
+.error { color: var(--bad); }
+.problems li { color: var(--bad); overflow-wrap: anywhere; }
+#detail { overflow-wrap: anywhere; white-space: pre-line; }
+progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.notice { background: var(--surface); border: 1px solid var(--line); padding: 14px; }

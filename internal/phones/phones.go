@@ -1,6 +1,7 @@
-// Package phones keeps the phones allowed to back up to this server.
+// Package phones keeps the devices allowed to back up to this server: phones
+// and computers.
 //
-// A phone is paired with a short code shown in the web app. The code never
+// A device is paired with a short code shown in the web app. The code never
 // crosses the network: each side proves it knows it, bound to the server's
 // certificate, so neither a listener nor an impostor learns anything useful.
 // The phone then holds a token that can only add files to its backup folder.
@@ -38,9 +39,13 @@ var (
 	ErrNone    = errors.New("no such phone")
 )
 
-// Phone is a paired phone.
+// Computer is the Kind of a computer. A phone has none.
+const Computer = "computer"
+
+// Phone is a paired device.
 type Phone struct {
 	ID        string    `json:"id"`
+	Kind      string    `json:"kind,omitempty"`
 	Name      string    `json:"name"` // also its backup folder's name
 	User      string    `json:"user"`
 	TokenHash string    `json:"tokenHash,omitempty"`
@@ -130,10 +135,13 @@ func tokenHash(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Pair adds a phone that proves it knows a live code. client is the caller's
-// address, for limiting attempts. It returns the phone, its token and the
+// Pair adds a device that proves it knows a live code. client is the caller's
+// address, for limiting attempts. It returns the device, its token and the
 // server's own proof.
-func (s *Store) Pair(client, name, proof, fingerprint string) (Phone, string, string, error) {
+func (s *Store) Pair(client, kind, name, proof, fingerprint string) (Phone, string, string, error) {
+	if kind != Computer {
+		kind = ""
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
@@ -160,7 +168,7 @@ func (s *Store) Pair(client, name, proof, fingerprint string) (Phone, string, st
 		delete(s.tries, client)
 		token := rand.Text()
 		p := Phone{
-			ID: strings.ToLower(rand.Text()), Name: s.freeName(c.user, name), User: c.user,
+			ID: strings.ToLower(rand.Text()), Kind: kind, Name: s.freeName(c.user, name, kind), User: c.user,
 			TokenHash: tokenHash(token), Created: now, LastSeen: now,
 		}
 		s.list = append(s.list, p)
@@ -174,7 +182,7 @@ func (s *Store) Pair(client, name, proof, fingerprint string) (Phone, string, st
 
 // freeName turns a phone's name into a folder name no other phone of the user
 // has. The caller holds s.mu.
-func (s *Store) freeName(user, want string) string {
+func (s *Store) freeName(user, want, kind string) string {
 	clean := strings.Map(func(r rune) rune {
 		if r == ' ' || r == '-' || r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' {
 			return r
@@ -184,6 +192,9 @@ func (s *Store) freeName(user, want string) string {
 	clean = strings.TrimSpace(clean[:min(len(clean), 40)])
 	if clean == "" {
 		clean = "Phone"
+		if kind == Computer {
+			clean = "Computer"
+		}
 	}
 	name := clean
 	taken := func(p Phone) bool { return p.User == user && strings.EqualFold(p.Name, name) }

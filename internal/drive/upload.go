@@ -35,7 +35,8 @@ type Upload struct {
 	Offset int64  `json:"offset"`
 	Done   bool   `json:"done"`
 
-	keep int64 // the date to give the file, in milliseconds; 0 for now
+	keep    int64 // the date to give the file, in milliseconds; 0 for now
+	replace bool
 }
 
 // UploadOption changes how an upload is stored.
@@ -45,10 +46,16 @@ type UploadOption int
 // so photos keep the date they were taken.
 const KeepDate UploadOption = 1
 
+// ReplaceOld stores the file under its name even if a file is there already,
+// which is moved to the trash. Computers use it for files that were changed.
+const ReplaceOld UploadOption = 2
+
 type uploadMeta struct {
 	Path string `json:"path"`
 	Size int64  `json:"size"`
 	Keep int64  `json:"keep,omitempty"`
+
+	Replace bool `json:"replace,omitempty"`
 }
 
 func metaFile(id string) string { return "uploads/" + id + ".json" }
@@ -115,6 +122,7 @@ func (d *Drive) StartUpload(user, dest string, size, modified int64, options ...
 	if slices.Contains(options, KeepDate) && modified > 0 {
 		u.keep = modified
 	}
+	u.replace = slices.Contains(options, ReplaceOld)
 	info, err := root.Stat(partFile(id))
 	switch {
 	case err == nil && info.Size() <= size:
@@ -126,7 +134,7 @@ func (d *Drive) StartUpload(user, dest string, size, modified int64, options ...
 	default:
 		return Upload{}, err
 	}
-	raw, err := json.Marshal(uploadMeta{Path: dest, Size: size, Keep: u.keep})
+	raw, err := json.Marshal(uploadMeta{Path: dest, Size: size, Keep: u.keep, Replace: u.replace})
 	if err != nil {
 		return Upload{}, err
 	}
@@ -152,7 +160,7 @@ func load(root *os.Root, id string) (Upload, error) {
 	if err != nil {
 		return Upload{}, err
 	}
-	return Upload{ID: id, Path: m.Path, Size: m.Size, Offset: info.Size(), keep: m.Keep}, nil
+	return Upload{ID: id, Path: m.Path, Size: m.Size, Offset: info.Size(), keep: m.Keep, replace: m.Replace}, nil
 }
 
 // UploadStatus reports how much of an upload has arrived.
@@ -225,13 +233,24 @@ func truncate(root *os.Root, name string, size int64) error {
 	return errors.Join(err, f.Close())
 }
 
-// finish moves a complete upload to its destination without overwriting.
+// finish moves a complete upload to its destination. Nothing is overwritten:
+// the name is changed, or with ReplaceOld the file there moves to the trash.
 func (d *Drive) finish(root *os.Root, u Upload) (Upload, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if dir := path.Dir(u.Path); dir != "." {
 		if err := root.MkdirAll(inFiles(dir), 0o700); err != nil {
 			return u, err
+		}
+	}
+	var stars []string
+	if u.replace {
+		// A folder of the same name stays, and the file gets another name.
+		if info, err := root.Lstat(inFiles(u.Path)); err == nil && info.Mode().IsRegular() {
+			var err error
+			if _, stars, err = moveToTrash(root, u.Path); err != nil {
+				return u, err
+			}
 		}
 	}
 	final, err := freeName(root, u.Path)
@@ -241,6 +260,8 @@ func (d *Drive) finish(root *os.Root, u Upload) (Upload, error) {
 	if err := root.Rename(partFile(u.ID), inFiles(final)); err != nil {
 		return u, err
 	}
+	// A star belongs to the file's name, so the new version keeps it.
+	_ = putStars(root, final, stars)
 	if u.keep > 0 {
 		// Failing only means the file shows today's date.
 		_ = root.Chtimes(inFiles(final), time.Now(), time.UnixMilli(u.keep))
