@@ -1,0 +1,32 @@
+[Unit]
+Description=MEDIA-TOR network agent
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# Runs as root, limited to managing the network. The group decides who may use
+# the control socket in /run/mediator: root and members of "mediator".
+User=root
+Group=mediator
+# Extra options go in /etc/default/mediator-agent, for example:
+#   MEDIATOR_AGENT_ARGS=-advertise 203.0.113.5:41820
+EnvironmentFile=-/etc/default/mediator-agent
+ExecStart=/usr/local/bin/mediator agent $MEDIATOR_AGENT_ARGS
+RuntimeDirectory=mediator
+RuntimeDirectoryMode=0750
+# The device's identity.
+StateDirectory=mtnet
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=5
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+DevicePolicy=closed
+DeviceAllow=/dev/net/tun rw
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

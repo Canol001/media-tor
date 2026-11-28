@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Add this phone - MEDIA-TOR</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="skin.css">
+  <script type="module" src="pair.js"></script>
+</head>
+<body class="pair-page">
+  <main>
+    <h1>Add this phone to MEDIA-TOR</h1>
+    <p id="invalid" class="error" hidden>This link is incomplete. On your computer, open Phones and scan a new code.</p>
+    <ol id="steps">
+      <li>
+        <h2>Install the app</h2>
+        <p>Skip this if it is already installed. Android asks you to allow installing from your browser.</p>
+        <a class="button primary" href="mediator-backup.apk" download="mediator-backup.apk">Download the app</a>
+      </li>
+      <li>
+        <h2>Connect it</h2>
+        <p>After installing, come back to this page and press the button.</p>
+        <a id="open" class="button primary" href="#">Open the app and connect</a>
+      </li>
+    </ol>
+    <p class="muted">Nothing happens? Open the app and type these instead:</p>
+    <dl class="facts">
+      <dt>Server address</dt><dd id="address"></dd>
+      <dt>Pairing code</dt><dd><strong id="code"></strong></dd>
+    </dl>
+  </main>
+</body>
+</html>

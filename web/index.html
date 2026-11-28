@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#262626">
+  <title>MEDIA-TOR</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="skin.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <main id="login" hidden>
+    <form id="login-form">
+      <img src="icon.svg" alt="" width="48" height="48">
+      <h1>MEDIA-TOR Login</h1>
+      <label>Username
+        <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      </label>
+      <label>Password
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <p id="login-error" class="error" role="alert"></p>
+      <button class="button primary">Sign in</button>
+    </form>
+  </main>
+
+  <main id="setup" hidden>
+    <form id="setup-form">
+      <h1>Welcome to MEDIA-TOR</h1>
+      <p class="muted">Create your account. You need the setup code the installer showed on the server.</p>
+      <p id="setup-insecure" class="error" hidden>This connection is not private. <a id="setup-https" class="link" href="#">Open the private address</a>, accept the one-time warning, and continue there.</p>
+      <label>Setup code
+        <input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+      </label>
+      <label>Your name (letters and numbers)
+        <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{0,31}" required>
+      </label>
+      <label>Password (at least 8 characters)
+        <input name="password" type="password" autocomplete="new-password" minlength="8" required>
+      </label>
+      <label>Password again
+        <input name="again" type="password" autocomplete="new-password" minlength="8" required>
+      </label>
+      <p id="setup-error" class="error" role="alert"></p>
+      <button class="button primary">Create account</button>
+    </form>
+  </main>
+
+  <div id="app" hidden>
+    <header class="topbar">
+      <button id="menu" class="icon-button" data-icon="menu" aria-label="Show navigation"></button>
+      <a class="brand" href="#/overview"><img src="icon.svg" alt="" width="32" height="32"><span>MEDIA-TOR</span><small>Device console</small></a>
+      <form id="search" class="search" role="search">
+        <button class="icon-button" data-icon="search" aria-label="Search"></button>
+        <input id="search-input" type="search" placeholder="Search in Drive" aria-label="Search in Drive" autocomplete="off" enterkeyhint="search">
+        <button id="search-clear" type="button" class="icon-button" data-icon="close" aria-label="Clear search" hidden></button>
+      </form>
+      <div class="spacer"></div>
+      <div id="now-playing" class="now-playing" hidden></div>
+      <a id="add-device" class="button outline" href="#/devices/network" hidden><span data-icon="plus"></span>Add device</a>
+      <button id="account" class="user" aria-label="Account" aria-haspopup="menu"><span data-icon="monitor"></span><b id="user-name"></b><span data-icon="down"></span></button>
+    </header>
+
+    <aside id="resources" class="resource-tree" aria-label="Network view">
+      <header>Network View</header>
+      <nav id="resource-tree"></nav>
+    </aside>
+
+    <nav id="rail" class="rail" aria-label="Apps">
+      <a href="#/overview" data-app="overview"><span data-icon="overview"></span>Overview</a>
+      <a href="#/devices" data-app="devices"><span data-icon="devices"></span>Devices</a>
+      <a href="#/drive/" data-app="files"><span data-icon="folder"></span>Files</a>
+      <a href="#/activity" data-app="activity"><span data-icon="activity"></span>Activity</a>
+    </nav>
+
+    <div id="files" class="files">
+    <aside id="sidebar" class="sidebar">
+      <button id="new" class="new-button" aria-haspopup="menu"><span data-icon="plus"></span>New</button>
+      <nav aria-label="Places">
+        <div id="tree" class="tree" role="tree"></div>
+        <a class="place" href="#/recent" data-place="recent"><span data-icon="clock"></span>Recent</a>
+        <a class="place" href="#/starred" data-place="starred"><span data-icon="star"></span>Starred</a>
+        <a class="place" href="#/trash" data-place="trash"><span data-icon="trash"></span>Trash</a>
+      </nav>
+      <div class="storage">
+        <div class="place plain"><span data-icon="cloud"></span>Storage</div>
+        <div class="meter" hidden><i id="meter-fill"></i></div>
+        <p id="storage-text"></p>
+      </div>
+    </aside>
+    <div id="scrim" class="scrim"></div>
+
+    <main id="surface" class="surface">
+      <div class="head">
+        <div class="head-row">
+          <nav id="title" class="title" aria-label="Location"></nav>
+          <div class="view-switch" role="group" aria-label="Layout">
+            <button id="view-list" data-icon="list" aria-label="List layout"></button>
+            <button id="view-grid" data-icon="grid" aria-label="Grid layout"></button>
+          </div>
+          <button id="info" class="icon-button" data-icon="info" aria-label="Show details" aria-pressed="false"></button>
+        </div>
+        <div class="tools">
+          <div id="filters" class="filters">
+            <button id="filter-type" class="chip" aria-haspopup="menu"></button>
+            <button id="filter-when" class="chip" aria-haspopup="menu"></button>
+            <button id="sort" class="chip" aria-haspopup="menu"></button>
+            <button id="empty-trash" class="chip danger" hidden>Empty trash</button>
+          </div>
+          <div id="selection" class="selection" role="toolbar" aria-label="Selected items" hidden></div>
+        </div>
+      </div>
+      <div id="content" class="content" tabindex="-1">
+        <p id="notice" class="notice" hidden></p>
+        <div id="items"></div>
+        <div id="empty" class="empty" hidden><span id="empty-icon"></span><h2 id="empty-title"></h2><p id="empty-text"></p></div>
+        <div id="loading" class="loading" hidden><i></i></div>
+      </div>
+      <div id="marquee" hidden></div>
+    </main>
+
+    <aside id="details" class="details" aria-label="Details" hidden></aside>
+    <button id="fab" class="fab" data-icon="plus" aria-label="New" aria-haspopup="menu"></button>
+    </div>
+
+    <div id="console" class="console" hidden></div>
+    <section id="tasks" class="tasks" aria-label="Tasks"></section>
+  </div>
+
+  <section id="uploads" class="uploads" aria-label="Uploads" hidden></section>
+  <div id="drop-hint" class="drop-hint" hidden></div>
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+  <input id="pick-files" type="file" multiple hidden>
+  <input id="pick-folder" type="file" webkitdirectory multiple hidden>
+</body>
+</html>

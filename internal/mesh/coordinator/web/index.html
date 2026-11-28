@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MEDIA-TOR hub</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="login" hidden>
+    <form id="login-form" class="card narrow">
+      <h2>MEDIA-TOR hub</h2>
+      <label>Admin password
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="primary">Sign in</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </main>
+
+  <div id="app" hidden>
+    <header><strong>MEDIA-TOR hub</strong><span id="subnet" class="muted"></span><button id="logout">Sign out</button></header>
+    <main>
+      <p id="message" class="error" role="alert"></p>
+      <section class="card">
+        <h2>Devices</h2>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Name</th><th>Network address</th><th>System</th><th>Status</th><th>Reachable at</th><th>Relay</th><th></th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <p id="empty" class="muted" hidden>No devices yet. Create a join key below.</p>
+      </section>
+      <section class="card">
+        <h2>Add a device</h2>
+        <div class="row">
+          <button id="new-key" class="primary">Create join key</button>
+          <label class="check"><input id="auto" type="checkbox"> Approve the device automatically</label>
+        </div>
+        <div id="invite" hidden>
+          <p>Run this on the new device within one hour. The key works once and is shown only now.</p>
+          <pre id="command"></pre>
+          <p class="muted">Or open the device page and enter the server address and key there.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+# MEDIA-TOR: getting started
+
+Turn an old computer into your own private drive and phone backup.
+
+**You need:** an old **64-bit** PC with Ubuntu or Debian (`uname -m` shows
+`x86_64`), a home router, and the file `mediator-setup.run`
+([Releases](../../releases), or from whoever gave you this guide). Phone backup
+needs Android 10 or newer.
+
+## 1. Install on the old PC
+
+1. Connect it to the router, preferably by cable.
+2. Put `mediator-setup.run` in its **Downloads** folder, for example with a USB drive.
+3. Open **Terminal** and run these. Your password does not show as you type.
+   ```bash
+   cd ~/Downloads
+   sudo sh mediator-setup.run
+   ```
+4. Answer **y** to opening the firewall to your home network (asked only if the
+   firewall is on) and **y** to keeping the computer awake.
+5. **Write down** the address and the **setup code** it prints.
+6. Restart the PC. MEDIA-TOR starts by itself.
+
+## 2. Create your account
+
+1. On any device at home, open `https://mediator.local:8444`. If that does not
+   open, use the numbered address, such as `https://192.168.1.20:8444`.
+2. The browser warns about the certificate. This is expected, because your server
+   made its own: choose **Advanced**, then continue.
+3. Enter the setup code, a name, and a password of at least 8 characters.
+
+## 3. Use your files
+
+Open the same address on any computer and sign in. Upload by dragging files onto
+the page; view pictures, play music and video, and download. Nothing needs to be
+installed. **Overview** shows how the server is doing.
+
+## 4. Back up your phone
+
+1. Connect the phone to the same Wi-Fi as the server.
+2. On the computer open **Phones** and press **Show pairing code**.
+3. Scan the square with the phone's camera, open the link and accept the warning.
+4. Press **Download the app** and install it. Android may ask you to allow apps
+   from your browser, or warn that the app is not from the Play Store.
+5. Return to the page, press **Open the app and connect**, and confirm.
+6. Allow the permissions, then tap **Allow background backup**.
+
+Your photos, videos and music appear under **Files → Phone backup**. The app
+only copies: it never deletes anything.
+
+## If something goes wrong
+
+| Problem | Do this |
+|---|---|
+| Lost the setup code | On the server: `sudo cat /var/lib/mediator/setup-code` |
+| Forgot your password | `sudo runuser -u mediator -- mediator user passwd -data /var/lib/mediator NAME` |
+| The page does not open | Check both devices are on the same network, then `systemctl status mediator` |
+| The phone cannot connect | Use the same Wi-Fi (not a guest network) and show a new code |
+| The app will not download | Copy `mediator-backup.apk` to the phone by USB cable and install it |
+
+## Look after it
+
+- **Keep a second copy** of important files. An old disk can fail, and the server
+  is not backed up automatically.
+- **Reserve the server's address** in your router so that it does not change.
+- **Do not open its ports to the internet** in your router.
+- **To upgrade**, run the newer `mediator-setup.run` the same way.
+
+## Not possible yet
+
+Phone backup and browsing work **at home**. Reaching the server from elsewhere
+needs a rented server and currently joins only Linux computers (see
+[NETWORK.md](NETWORK.md)). Searching across several devices and managing disks
+are not built yet.

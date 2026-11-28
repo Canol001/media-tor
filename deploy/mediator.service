@@ -1,0 +1,26 @@
+[Unit]
+Description=MEDIA-TOR files and web app
+After=network.target mediator-agent.service
+
+[Service]
+# Membership of the mediator group lets it reach the agent's control socket.
+User=mediator
+Group=mediator
+# Extra options go in /etc/default/mediator, for example:
+#   MEDIATOR_ARGS=-owner alice
+EnvironmentFile=-/etc/default/mediator
+ExecStart=/usr/local/bin/mediator serve -data /var/lib/mediator -listen :8080 $MEDIATOR_ARGS
+# systemd creates /var/lib/mediator, owned by the service user.
+StateDirectory=mediator
+StateDirectoryMode=0700
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+# To keep data on another disk, change -data above and allow writing there:
+# ReadWritePaths=/mnt/storage/mediator
+
+[Install]
+WantedBy=multi-user.target

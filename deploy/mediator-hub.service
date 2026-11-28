@@ -1,0 +1,27 @@
+[Unit]
+Description=MEDIA-TOR hub
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=mtnet
+Group=mtnet
+# Extra options go in /etc/default/mediator-hub, for example:
+#   MEDIATOR_HUB_ARGS=-relay-limit 20
+EnvironmentFile=-/etc/default/mediator-hub
+ExecStart=/usr/local/bin/mediator hub -data /var/lib/mtnet-coordinator -listen :8443 $MEDIATOR_HUB_ARGS
+# The list of devices, the dashboard password and the certificate.
+StateDirectory=mtnet-coordinator
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
