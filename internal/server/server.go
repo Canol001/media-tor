@@ -72,6 +72,10 @@ func New(a *auth.Store, d *drive.Drive, web fs.FS, options ...Option) http.Handl
 		"GET /api/thumb":         s.thumb,
 		"POST /api/zip":          s.zip,
 
+		"GET /api/archive":          s.archiveList,
+		"GET /api/archive/file":     s.archiveFile,
+		"POST /api/archive/extract": s.archiveExtract,
+
 		"GET /api/system":                        s.systemHealth,
 		"GET /api/activity":                      s.activityList,
 		"GET /api/network":                       s.networkStatus,
@@ -335,6 +339,10 @@ func fail(w http.ResponseWriter, err error) {
 		known(http.StatusConflict)
 	case errors.Is(err, drive.ErrNoPreview):
 		known(http.StatusUnsupportedMediaType)
+	case errors.Is(err, drive.ErrNotArchive), errors.Is(err, drive.ErrLocked), errors.Is(err, drive.ErrDamaged):
+		known(http.StatusUnprocessableEntity)
+	case errors.Is(err, drive.ErrNoRoom):
+		known(http.StatusInsufficientStorage)
 	case errors.Is(err, drive.ErrTooLong):
 		known(http.StatusRequestEntityTooLarge)
 	case errors.As(err, &tooBig):

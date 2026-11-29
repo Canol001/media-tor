@@ -24,6 +24,9 @@ import (
 // Platform is what the operating system does for the program.
 type Platform interface {
 	ComputerName() string
+	// DeviceID stays the same for this computer and account, even after the
+	// program is removed and installed again. It gives nothing else away.
+	DeviceID() string
 	// Suggested lists folders worth backing up.
 	Suggested() []string
 	// PickFolder asks the person for a folder; "" if they change their mind.
@@ -38,6 +41,10 @@ type Platform interface {
 	SetAutostart(bool) error
 	// Forbidden lists places that must not be backed up.
 	Forbidden() []string
+	// Downloads is the person's folder for downloaded files.
+	Downloads() string
+	// OpenFolder shows a folder to the person.
+	OpenFolder(string) error
 	Quit()
 	Uninstall() error
 }
@@ -56,6 +63,10 @@ type config struct {
 	// Labels remembers every name used on the server and the folder it stood
 	// for, so that another folder never takes it over.
 	Labels map[string]string `json:"labels,omitempty"`
+	// Destination is where downloads go, if the person chose; Downloaded lists
+	// every folder they have gone to.
+	Destination string   `json:"destination,omitempty"`
+	Downloaded  []string `json:"downloaded,omitempty"`
 }
 
 // Last is the outcome of the latest pass.
@@ -79,7 +90,13 @@ type App struct {
 	progress backup.Progress
 	last     *Last
 	cancel   context.CancelFunc // of the pass that is running
-	wake     chan struct{}
+	known    string             // the token the server has had our mark with
+
+	client      *backup.Client // for browsing and downloading
+	clientFor   string         // the token it uses
+	getting     Download
+	stopGetting context.CancelFunc
+	wake        chan struct{}
 }
 
 // Open reads the settings kept in dir, which is created if need be.
@@ -173,8 +190,11 @@ func (a *App) pass(ctx context.Context) {
 		return
 	}
 	pairing := *c.Pairing
-	pairing.Token = a.token
+	pairing.Token, pairing.Device = a.token, a.platform.DeviceID()
 	folders := slices.Clone(c.Folders)
+	for i := range folders {
+		folders[i].Skip = a.skipped()
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	a.cancel, a.running, a.progress = cancel, true, backup.Progress{Scanning: true}
@@ -185,12 +205,23 @@ func (a *App) pass(ctx context.Context) {
 		defer a.mu.Unlock()
 		a.progress = p
 	})
+	// With nothing to send the server was not asked: check in, once.
+	a.mu.Lock()
+	known := a.known == pairing.Token
+	a.mu.Unlock()
+	checkedIn := result.Address != "" && err == nil
+	if !checkedIn && !known && err == nil {
+		checkedIn = backup.CheckIn(ctx, pairing) == nil // else next time
+	}
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.cancel, a.running, a.progress = nil, false, backup.Progress{}
 	if ctx.Err() != nil {
 		return // stopped on purpose: the settings changed
+	}
+	if checkedIn {
+		a.known = pairing.Token
 	}
 	last := &Last{When: time.Now(), Result: result, OK: err == nil && result.Failed == 0, Text: describe(result, err)}
 	a.last = last
@@ -248,6 +279,9 @@ type Status struct {
 	Last      *Last           `json:"last"`
 	Installed bool            `json:"installed"`
 	Autostart bool            `json:"autostart"`
+
+	Destination string   `json:"destination"`
+	Download    Download `json:"download"`
 }
 
 // Status describes the program now.
@@ -260,6 +294,8 @@ func (a *App) Status() Status {
 	if !s.Chosen {
 		s.Suggested = a.platform.Suggested()
 	}
+	s.Destination, s.Download = a.destination(), a.getting
+	s.Download.Problems = slices.Clone(a.getting.Problems)
 	return s
 }
 
@@ -311,7 +347,13 @@ func (a *App) Connect(ctx context.Context, link, address, code, name string) err
 	if strings.TrimSpace(name) == "" {
 		name = a.platform.ComputerName()
 	}
-	pairing, err := backup.Pair(ctx, invite, name)
+	identity := backup.Identity{Device: a.platform.DeviceID()}
+	a.mu.Lock()
+	if a.config.Pairing != nil {
+		identity.PreviousToken, identity.PreviousFingerprint = a.token, a.config.Pairing.Fingerprint
+	}
+	a.mu.Unlock()
+	pairing, err := backup.Pair(ctx, invite, name, identity)
 	if err != nil {
 		return err
 	}
@@ -322,6 +364,7 @@ func (a *App) Connect(ctx context.Context, link, address, code, name string) err
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.stop()
+	a.dropDownload()
 	// Files go to another server only after the folders are agreed to again.
 	if a.config.Pairing == nil || a.config.Pairing.Fingerprint != pairing.Fingerprint {
 		a.config.Chosen = false
@@ -345,9 +388,22 @@ func (a *App) Disconnect() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.stop()
+	a.dropDownload()
 	a.config.Pairing, a.config.Token, a.token = nil, "", ""
 	a.config.Chosen, a.last = false, nil
 	return errors.Join(a.journal.Reset(), a.save())
+}
+
+// dropDownload ends what belongs to the server being left. The caller holds
+// a.mu.
+func (a *App) dropDownload() {
+	if a.stopGetting != nil {
+		a.stopGetting()
+	}
+	if a.client != nil {
+		a.client.Close()
+		a.client, a.clientFor = nil, ""
+	}
 }
 
 // within reports whether path is folder or lies inside it.
@@ -424,6 +480,11 @@ func (a *App) SetFolders(paths []string) error {
 	if a.config.Pairing == nil {
 		return errors.New("connect to a server first")
 	}
+	for _, p := range paths {
+		if d := a.destination(); d != "" && within(p, d) {
+			return fmt.Errorf("%s is where downloads go, so it is not backed up", p)
+		}
+	}
 	a.stop()
 	a.config.Folders = []backup.Folder{}
 	for _, p := range paths {
@@ -455,6 +516,7 @@ func (a *App) SetPaused(paused bool) error {
 func (a *App) Close() error {
 	a.mu.Lock()
 	a.stop()
+	a.dropDownload()
 	a.mu.Unlock()
 	return a.journal.Close()
 }

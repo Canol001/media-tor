@@ -32,7 +32,8 @@ needs Android 10 or newer.
 ## 3. Use your files
 
 Open the same address on any computer and sign in. Upload by dragging files onto
-the page; view pictures, play music and video, and download. Nothing needs to be
+the page; view pictures, play music and video, look inside ZIP files, and
+download. Nothing needs to be
 installed. **Overview** shows how the server is doing.
 
 ## 4. Back up a Windows computer
@@ -60,6 +61,15 @@ backup**. Nothing on your computer is changed or deleted.
 
 Your photos, videos and music appear under **Files → Phone backup**. The app
 only copies: it never deletes anything.
+
+## 6. Get files back
+
+Open **Files** in the Windows app, or **Browse and download files** on the
+phone. Tick what you want and download it, or take the whole folder. Downloads go
+to **Downloads → MEDIA-TOR**, and nothing is overwritten.
+
+A device sees its own backup. To let it reach all your files, change **Can
+download** for it on the server's **Backups** page.
 
 ## If something goes wrong
 

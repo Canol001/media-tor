@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -14,6 +15,9 @@ import (
 type Folder struct {
 	Path  string `json:"path"`
 	Label string `json:"label"`
+	// Skip lists folders inside it to leave alone, such as where downloads go:
+	// what came from the server is not sent back.
+	Skip []string `json:"-"`
 }
 
 // Skipped says what a scan left out on purpose, or could not read.
@@ -80,6 +84,12 @@ func Scan(ctx context.Context, folders []Folder, visit func(Item)) (Skipped, err
 				return nil
 			}
 			if entry.IsDir() {
+				inside, err := filepath.Rel(root, path)
+				if err == nil && slices.ContainsFunc(folder.Skip, func(skip string) bool {
+					return strings.EqualFold(filepath.Join(folder.Path, inside), filepath.Clean(skip))
+				}) {
+					return fs.SkipDir
+				}
 				if skippedFolders[strings.ToLower(entry.Name())] {
 					return fs.SkipDir
 				}

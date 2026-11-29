@@ -173,7 +173,7 @@ public final class MainActivity extends Activity {
         asking = new AlertDialog.Builder(this).setMessage("Connecting…").setCancelable(false).show();
         new Thread(() -> {
             try {
-                Server.Pairing pairing = Server.pair(invite, name);
+                Server.Pairing pairing = Server.pair(invite, name, Store.identity(getApplicationContext()));
                 paired(pairing);
             } catch (Exception e) {
                 handler.post(() -> {
@@ -238,7 +238,7 @@ public final class MainActivity extends Activity {
             String a = address.getText().toString(), c = code.getText().toString(), n = name.getText().toString();
             new Thread(() -> {
                 try {
-                    paired(Server.pair(a, c, n));
+                    paired(Server.pair(a, c, n, Store.identity(getApplicationContext())));
                 } catch (Exception e) {
                     handler.post(() -> {
                         connect.setEnabled(true);
@@ -276,6 +276,7 @@ public final class MainActivity extends Activity {
                 startForegroundService(new Intent(this, BackupService.class));
             }
         }, 8);
+        button("Browse and download files", () -> startActivity(new Intent(this, FilesActivity.class)), 8);
         text("What to back up", 18, 20);
         toggle("photos", "Photos");
         toggle("videos", "Videos");

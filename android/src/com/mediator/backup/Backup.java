@@ -69,6 +69,9 @@ final class Backup {
                 m.size = c.getLong(3);
                 m.modified = c.getLong(4) * 1000;
                 if (m.size <= 0) continue;
+                // What came from the server is not sent back to it.
+                String where = c.getString(2);
+                if (where != null && where.startsWith(Downloads.FOLDER)) continue;
                 m.id = kind + ":" + row + ":" + m.size + ":" + m.modified;
                 if (Store.files(context).isDone(m.id)) continue;
                 m.uri = ContentUris.withAppendedId(collection, row);
@@ -100,6 +103,7 @@ final class Backup {
             find(context, "videos", MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL), found);
             find(context, "audio", MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL), found);
             Server server = found.isEmpty() ? null : Store.server(context);
+            if (found.isEmpty()) checkIn(context, pairing);
 
             for (int start = 0; start < found.size() && !cancelled.getAsBoolean(); start += BATCH) {
                 List<Media> batch = found.subList(start, Math.min(start + BATCH, found.size()));
@@ -129,6 +133,7 @@ final class Backup {
                 }
             }
             if (cancelled.getAsBoolean()) retry = true;
+            else if (!found.isEmpty()) checkedIn(context, pairing);
         } catch (Server.Cancelled e) {
             retry = true;
         } catch (Server.Refused e) {
@@ -150,6 +155,24 @@ final class Backup {
             busy.set(false);
         }
         return !retry;
+    }
+
+    /**
+     * Tells the server, once, which phone holds this pairing, so that it keeps
+     * the same folder if the phone connects again. Nothing is sent otherwise.
+     */
+    private static void checkIn(Context context, String pairing) {
+        if (pairing.equals(Store.prefs(context).getString("known", ""))) return;
+        try {
+            Store.server(context).missing(new ArrayList<>());
+            checkedIn(context, pairing);
+        } catch (IOException e) {
+            // Away from home: tried again next time.
+        }
+    }
+
+    private static void checkedIn(Context context, String pairing) {
+        Store.prefs(context).edit().putString("known", pairing).apply();
     }
 
     private static void send(Context context, Server server, Media m, int number, int total, BooleanSupplier cancelled)

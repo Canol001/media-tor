@@ -5,6 +5,7 @@ import (
 	"context"
 	"io/fs"
 	"os"
+	"path"
 	"slices"
 	"strings"
 
@@ -42,6 +43,15 @@ func walk(ctx context.Context, root *os.Root, visit func(p string, item fs.DirEn
 // Search finds items whose name contains query, ignoring case. truncated
 // reports that more than limit matched.
 func (d *Drive) Search(ctx context.Context, user, query string, limit int) (found []Entry, truncated bool, err error) {
+	return d.SearchIn(ctx, user, "", query, limit)
+}
+
+// SearchIn is Search limited to what lies in the folder dir.
+func (d *Drive) SearchIn(ctx context.Context, user, dir, query string, limit int) (found []Entry, truncated bool, err error) {
+	dir, err = Clean(dir)
+	if err != nil {
+		return nil, false, err
+	}
 	query = strings.ToLower(strings.TrimSpace(query))
 	found = []Entry{}
 	if query == "" {
@@ -57,7 +67,7 @@ func (d *Drive) Search(ctx context.Context, user, query string, limit int) (foun
 		return nil, false, err
 	}
 	err = walk(ctx, root, func(p string, item fs.DirEntry) {
-		if !strings.Contains(strings.ToLower(item.Name()), query) {
+		if dir != "" && !strings.HasPrefix(p, dir+"/") || !strings.Contains(strings.ToLower(item.Name()), query) {
 			return
 		}
 		if len(found) >= limit {
@@ -67,6 +77,39 @@ func (d *Drive) Search(ctx context.Context, user, query string, limit int) (foun
 		}
 	})
 	slices.SortFunc(found, byName)
+	return found, truncated, err
+}
+
+// Files lists every file in the folder dir and in the folders below it, in
+// order. truncated reports that there are more than limit.
+func (d *Drive) Files(ctx context.Context, user, dir string, limit int) (found []Entry, truncated bool, err error) {
+	dir, err = Clean(dir)
+	if err != nil {
+		return nil, false, err
+	}
+	root, err := d.open(user)
+	if err != nil {
+		return nil, false, err
+	}
+	defer root.Close()
+	info, err := root.Stat(path.Join("files", dir))
+	if err != nil {
+		return nil, false, err
+	}
+	if !info.IsDir() {
+		return nil, false, ErrBadInput
+	}
+	found = []Entry{}
+	err = walk(ctx, root, func(p string, item fs.DirEntry) {
+		if item.IsDir() || dir != "" && !strings.HasPrefix(p, dir+"/") {
+			return
+		}
+		if len(found) >= limit {
+			truncated = true
+		} else if info, err := item.Info(); err == nil {
+			found = append(found, entry(p, info, nil))
+		}
+	})
 	return found, truncated, err
 }
 

@@ -2,7 +2,7 @@
 // the bottom, and the pages about the network and its devices.
 
 import { api } from './api.js';
-import { $, el, icon, formatSize, plural, confirmAction } from './ui.js';
+import { $, el, icon, formatSize, plural, confirmAction, toast } from './ui.js';
 import { hashFor, keep, state } from './state.js';
 import { chart } from './chart.js';
 import { showNetwork, hideNetwork } from './network.js';
@@ -403,6 +403,28 @@ function activityPage() {
 
 // --- Phones and computers ---
 
+// Chooses what a device may download.
+function accessChoice(device, changed) {
+  const choice = el('select', { class: 'range', 'aria-label': `What ${device.name} can download` },
+    el('option', { value: 'own', text: 'Its own backup' }), el('option', { value: 'all', text: 'All files' }));
+  choice.value = device.allFiles ? 'all' : 'own';
+  choice.addEventListener('change', async () => {
+    const all = choice.value === 'all';
+    if (all && !await confirmAction(`Let “${device.name}” download all files?`,
+      'Whoever holds that device can then read everything stored here, including other devices’ backups. Remove the device if it is lost.', 'Allow')) {
+      choice.value = 'own';
+      return;
+    }
+    const answer = await attempt(api('POST', `/api/phones/${device.id}/access`, { all }));
+    if (answer?.failed) {
+      choice.value = device.allFiles ? 'all' : 'own';
+      toast(answer.failed);
+    }
+    changed();
+  });
+  return choice;
+}
+
 // A line of text with a button that copies it.
 function copyRow(text) {
   const field = el('input', { readonly: true, value: text, onfocus: () => field.select() });
@@ -495,8 +517,9 @@ function phonesPage() {
       expires = 0;
     }
     known = answer.phones.length;
-    paint(list, answer.phones, () => table(['Device', 'Paired', 'Last seen', ''], answer.phones.map((p) => row([
+    paint(list, answer.phones, () => table(['Device', 'Can download', 'Paired', 'Last seen', ''], answer.phones.map((p) => row([
       el('span', { class: 'name-cell' }, icon(p.kind === 'computer' ? 'monitor' : 'phone'), p.name),
+      accessChoice(p, () => poll(session)),
       new Date(p.created).toLocaleString(), new Date(p.lastSeen).toLocaleString(),
       el('button', {
         class: 'link', onclick: async () => {

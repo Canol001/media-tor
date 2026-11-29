@@ -226,6 +226,7 @@ func Run(ctx context.Context, p Pairing, folders []Folder, journal *Journal, rep
 		return result, err
 	}
 	defer client.Close()
+	client.Identify(p.Device)
 	result.Address = client.Address()
 
 	number := 0
@@ -274,6 +275,19 @@ func Run(ctx context.Context, p Pairing, folders []Folder, journal *Journal, rep
 		}
 	}
 	return result, nil
+}
+
+// CheckIn tells the server which computer holds this pairing, so that it can
+// keep the same folder if the computer connects again. Nothing is sent.
+func CheckIn(ctx context.Context, p Pairing) error {
+	client, err := Connect(ctx, append([]string{p.Address}, p.Addresses...), p.Fingerprint, p.Token)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	client.Identify(p.Device)
+	_, err = client.Missing(ctx, []Item{})
+	return err
 }
 
 // reason explains a file problem without repeating the file's name.

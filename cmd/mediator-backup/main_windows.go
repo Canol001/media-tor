@@ -1,5 +1,5 @@
 // MEDIA-TOR Backup copies chosen folders of a Windows computer to a MEDIA-TOR
-// server. It runs for the signed-in person only and needs no administrator
+// server, and downloads files from it. It runs for the signed-in person only and needs no administrator
 // rights.
 //
 //	MediatorBackup.exe              install (asking first), or open the settings
@@ -21,7 +21,7 @@ import (
 	"mediator/internal/backupapp"
 )
 
-const version = "1.0"
+const version = "1.2"
 
 // Delay before the first pass when Windows starts, so as not to slow it.
 const startDelay = 45 * time.Second

@@ -6,10 +6,14 @@ import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import android.provider.Settings;
 
 import com.mediator.backup.core.Server;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -78,7 +82,30 @@ final class Store extends SQLiteOpenHelper {
         }
         String found = Server.find(addresses, fingerprint);
         p.edit().putString("address", found).apply();
-        return new Server(found, fingerprint, p.getString("token", ""));
+        return new Server(found, fingerprint, p.getString("token", "")).identify(deviceMark(context));
+    }
+
+    /**
+     * A number that stays the same for this phone and app, even after the app is
+     * removed and installed again. Android's own is scrambled before use.
+     */
+    static String deviceMark(Context context) {
+        String own = Settings.Secure.getString(context.getContentResolver(), Settings.Secure.ANDROID_ID);
+        if (own == null || own.isEmpty()) return "";
+        try {
+            byte[] sum = MessageDigest.getInstance("SHA-256")
+                    .digest(("MEDIA-TOR\n" + own).getBytes(StandardCharsets.UTF_8));
+            StringBuilder out = new StringBuilder(64);
+            for (byte b : sum) out.append(Character.forDigit((b >> 4) & 15, 16)).append(Character.forDigit(b & 15, 16));
+            return out.toString();
+        } catch (NoSuchAlgorithmException e) {
+            return "";
+        }
+    }
+
+    static Server.Identity identity(Context context) {
+        SharedPreferences p = prefs(context);
+        return new Server.Identity(deviceMark(context), p.getString("token", ""), p.getString("fingerprint", ""));
     }
 
     static void savePairing(Context context, Server.Pairing pairing) {

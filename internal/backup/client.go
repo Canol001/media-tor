@@ -116,16 +116,29 @@ type Pairing struct {
 	Addresses   []string `json:"addresses"` // every one the server may be found at
 	Fingerprint string   `json:"fingerprint"`
 	Token       string   `json:"-"` // kept encrypted, apart
+	Device      string   `json:"-"` // this computer's own mark, sent along
 	Name        string   `json:"name"`
 	User        string   `json:"user"`
 }
 
 // Client talks to one paired server.
 type Client struct {
-	base  string
-	token string
-	http  *http.Client
+	base   string
+	token  string
+	device string
+	http   *http.Client
 }
+
+// Identity is how this computer makes itself known, so that connecting again
+// continues in the same folder.
+type Identity struct {
+	Device string // stays the same for this computer
+	// What an earlier pairing gave, sent only to the server that gave it.
+	PreviousToken, PreviousFingerprint string
+}
+
+// Identify makes the client send this computer's mark with its requests.
+func (c *Client) Identify(device string) { c.device = device }
 
 func fingerprintOf(state *tls.ConnectionState) string {
 	if state == nil || len(state.PeerCertificates) == 0 {
@@ -191,7 +204,7 @@ func Connect(ctx context.Context, addresses []string, fingerprint, token string)
 }
 
 // Pair connects this computer, under name, to the server of the invitation.
-func Pair(ctx context.Context, invite Invite, name string) (Pairing, error) {
+func Pair(ctx context.Context, invite Invite, name string, identity Identity) (Pairing, error) {
 	var none Pairing
 	fingerprint := invite.Fingerprint
 	if fingerprint == "" {
@@ -222,9 +235,14 @@ func Pair(ctx context.Context, invite Invite, name string) (Pairing, error) {
 		Token, Proof, Name, User string
 		Addresses                []string
 	}
-	_, err = c.do(ctx, askTimeout, "POST", "/phone/pair", map[string]string{
+	question := map[string]string{
 		"kind": phones.Computer, "name": name, "proof": phones.Proof(invite.Code, "phone", fingerprint),
-	}, &answer)
+		"device": identity.Device,
+	}
+	if identity.PreviousFingerprint == fingerprint {
+		question["previous"] = identity.PreviousToken
+	}
+	_, err = c.do(ctx, askTimeout, "POST", "/phone/pair", question, &answer)
 	var refused *Refused
 	if errors.As(err, &refused) && refused.Status == http.StatusUnauthorized {
 		return none, &Refused{refused.Status, "the pairing code is wrong or has expired"}
@@ -236,7 +254,7 @@ func Pair(ctx context.Context, invite Invite, name string) (Pairing, error) {
 		return none, errors.New("this server does not know the pairing code: check the address")
 	}
 	p := Pairing{Address: c.base, Addresses: []string{c.base}, Fingerprint: fingerprint,
-		Token: answer.Token, Name: answer.Name, User: answer.User}
+		Token: answer.Token, Device: identity.Device, Name: answer.Name, User: answer.User}
 	for _, a := range answer.Addresses {
 		if base, err := BaseOf(a); err == nil && !slices.Contains(p.Addresses, base) {
 			p.Addresses = append(p.Addresses, base)
@@ -272,29 +290,44 @@ func (c *Client) do(ctx context.Context, timeout time.Duration, method, path str
 	}
 	if c.token != "" {
 		request.Header.Set("Authorization", "Bearer "+c.token)
+		if c.device != "" {
+			request.Header.Set("X-Device", c.device)
+		}
 	}
 	response, err := c.http.Do(request)
 	if err != nil {
 		return nil, err
 	}
 	defer response.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
-	if err != nil {
-		return nil, err
-	}
 	if response.StatusCode != http.StatusOK {
-		var said struct{ Error string }
-		if json.Unmarshal(raw, &said) != nil || said.Error == "" {
-			said.Error = "the server answered " + response.Status
-		}
-		return nil, &Refused{response.StatusCode, said.Error}
+		return nil, refusal(response)
 	}
 	if out != nil {
-		if err := json.Unmarshal(raw, out); err != nil {
-			return nil, fmt.Errorf("the server's answer cannot be read: %w", err)
+		if err := readJSON(response.Body, 1<<20, out); err != nil {
+			return nil, err
 		}
 	}
 	return response.TLS, nil
+}
+
+// refusal explains an answer that says no.
+func refusal(response *http.Response) *Refused {
+	var said struct{ Error string }
+	if readJSON(response.Body, 64<<10, &said) != nil || said.Error == "" {
+		said.Error = "the server answered " + response.Status
+	}
+	return &Refused{response.StatusCode, said.Error}
+}
+
+func readJSON(body io.Reader, limit int64, into any) error {
+	raw, err := io.ReadAll(io.LimitReader(body, limit))
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(raw, into); err != nil {
+		return fmt.Errorf("the server's answer cannot be read: %w", err)
+	}
+	return nil
 }
 
 // Item is a file to back up.

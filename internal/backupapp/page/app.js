@@ -1,5 +1,7 @@
 // The settings page of MEDIA-TOR Backup.
 
+import { showFiles } from './files.js';
+
 const $ = (id) => document.getElementById(id);
 
 // The key arrives after the # of the address, and is kept for reloads.
@@ -7,13 +9,14 @@ if (location.hash.length > 1) {
   sessionStorage.setItem('key', location.hash.slice(1));
   history.replaceState(null, '', location.pathname);
 }
-const key = sessionStorage.getItem('key') ?? '';
+export const key = sessionStorage.getItem('key') ?? '';
 
 let status = null;
+let tab = sessionStorage.getItem('tab') ?? 'backup';
 let draft = null; // folders being chosen, before backing up starts
 let closed = false;
 
-async function call(path, body) {
+export async function call(path, body) {
   const options = { headers: { 'X-Key': key } };
   if (body !== undefined) {
     options.method = 'POST';
@@ -32,7 +35,7 @@ async function call(path, body) {
 }
 
 // Runs an action, showing what goes wrong and the new state.
-async function act(path, body, button) {
+export async function act(path, body, button) {
   $('error').textContent = '';
   if (button) button.disabled = true;
   try {
@@ -47,7 +50,7 @@ async function act(path, body, button) {
   }
 }
 
-const element = (tag, props = {}, ...children) => {
+export const element = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
   return node;
@@ -107,10 +110,16 @@ function show(next) {
   status = next;
   const paired = Boolean(status.paired);
   const choosing = paired && !status.chosen;
+  const onFiles = paired && tab === 'files';
+  $('tabs').hidden = !paired;
+  $('tab-backup').setAttribute('aria-pressed', String(!onFiles));
+  $('tab-files').setAttribute('aria-pressed', String(onFiles));
+  document.querySelector('main').classList.toggle('wide', onFiles);
   $('connect').hidden = paired;
-  $('state').hidden = !paired || choosing;
-  $('folders').hidden = !paired;
-  $('settings').hidden = false;
+  $('state').hidden = !paired || choosing || onFiles;
+  $('folders').hidden = !paired || onFiles;
+  $('settings').hidden = onFiles;
+  showFiles(status, onFiles);
   $('server').textContent = paired
     ? `Connected to ${status.paired.address.replace('https://', '')} as ${status.paired.user}. Files arrive in Computer backup / ${status.paired.name}.`
     : 'Not connected.';
@@ -127,7 +136,7 @@ function show(next) {
   else draft ??= (status.folders.length ? status.folders.map((f) => f.path) : status.suggested ?? []).map((path) => ({ path, on: true }));
   if (paired) paintFolders();
 
-  if (paired && !choosing) {
+  if (paired && !choosing && !onFiles) {
     const [headline, detail] = describe();
     $('headline').textContent = headline;
     $('detail').textContent = detail;
@@ -140,6 +149,15 @@ function show(next) {
     $('run').disabled = status.running;
     $('pause').textContent = status.paused ? 'Continue' : 'Pause';
   }
+}
+
+for (const name of ['backup', 'files']) {
+  $('tab-' + name).addEventListener('click', () => {
+    tab = name;
+    sessionStorage.setItem('tab', name);
+    $('error').textContent = '';
+    show(status);
+  });
 }
 
 $('link-form').addEventListener('submit', async (event) => {

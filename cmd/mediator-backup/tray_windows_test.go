@@ -16,6 +16,9 @@ func TestTrayParts(t *testing.T) {
 	}
 	destroyIcon.Call(icon)
 	s := &system{}
+	if id := s.DeviceID(); len(id) != 64 || id != s.DeviceID() {
+		t.Errorf("device number %q", id)
+	}
 	sealed, err := s.Protect([]byte("secret"))
 	if err != nil {
 		t.Fatal(err)

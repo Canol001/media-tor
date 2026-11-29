@@ -11,11 +11,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"mediator/internal/auth"
+	"mediator/internal/backup"
 	"mediator/internal/drive"
 	"mediator/internal/phones"
 	"mediator/internal/server"
@@ -24,9 +26,18 @@ import (
 type fake struct {
 	forbidden []string
 	quit      bool
+	downloads string
+	opened    string
+}
+
+func (f *fake) Downloads() string { return f.downloads }
+func (f *fake) OpenFolder(p string) error {
+	f.opened = p
+	return nil
 }
 
 func (f *fake) ComputerName() string        { return "Test PC" }
+func (f *fake) DeviceID() string            { return strings.Repeat("5", 64) }
 func (f *fake) Suggested() []string         { return []string{"suggested"} }
 func (f *fake) PickFolder() (string, error) { return "", nil }
 func (f *fake) Protect(b []byte) ([]byte, error) {
@@ -50,6 +61,9 @@ func reverse(b []byte) []byte {
 	return out
 }
 
+// asked counts the questions about files the server was asked.
+var asked atomic.Int32
+
 func testServer(t *testing.T) (*drive.Drive, func() string) {
 	dir := t.TempDir()
 	accounts := auth.New(dir)
@@ -65,7 +79,12 @@ func testServer(t *testing.T) (*drive.Drive, func() string) {
 		t.Fatal(err)
 	}
 	var handler http.Handler
-	web := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
+	web := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/phone/have" {
+			asked.Add(1)
+		}
+		handler.ServeHTTP(w, r)
+	}))
 	t.Cleanup(web.Close)
 	sum := sha256.Sum256(web.Certificate().Raw)
 	fingerprint := hex.EncodeToString(sum[:])
@@ -156,6 +175,29 @@ func TestApp(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 
+	// Started anew with nothing to send, it checks in once and no more.
+	cancel()
+	<-done
+	app.Close()
+	if app, err = Open(home, platform); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel = context.WithCancel(context.Background())
+	done = make(chan struct{})
+	go func(app *App) { defer close(done); app.Serve(ctx, time.Hour) }(app)
+	before := asked.Load()
+	for range 2 {
+		app.mu.Lock()
+		app.last = nil
+		app.mu.Unlock()
+		app.Now()
+		wait(t, "a pass", func() bool { s := app.Status(); return s.Last != nil && !s.Running })
+	}
+	// The first pass may have had files of the new folders to ask about.
+	if got := asked.Load() - before; got != 1 {
+		t.Fatalf("asked %d times", got)
+	}
+
 	if err := app.SetPaused(true); err != nil || app.Summary() != "Paused" {
 		t.Fatal("not paused", err)
 	}
@@ -174,6 +216,106 @@ func TestApp(t *testing.T) {
 	}
 	if err := again.Disconnect(); err != nil || again.Status().Paired != nil {
 		t.Fatal("still connected", err)
+	}
+	// Connecting again, even by another name, goes on in the same folder.
+	if err := again.Connect(context.Background(), link(), "", "", "Renamed"); err != nil {
+		t.Fatal(err)
+	}
+	if got := again.Status().Paired.Name; got != "Test PC" {
+		t.Fatalf("a second folder was made: %q", got)
+	}
+}
+
+func TestAppDownloads(t *testing.T) {
+	files, link := testServer(t)
+	downloads := t.TempDir()
+	documents := filepath.Join(t.TempDir(), "Documents")
+	if err := os.MkdirAll(documents, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(documents, "a.txt"), []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	platform := &fake{downloads: downloads}
+	app, err := Open(t.TempDir(), platform)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); app.Serve(ctx, time.Hour) }()
+	defer func() { cancel(); <-done; app.Close() }()
+
+	if _, err := app.Browse(ctx, ""); err == nil {
+		t.Fatal("browsed without a server")
+	}
+	if err := app.Connect(ctx, link(), "", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(downloads, "MEDIA-TOR")
+	if app.Destination() != destination {
+		t.Fatal(app.Destination())
+	}
+	// Downloads is backed up, and what lands in the downloads folder is not.
+	if err := app.SetFolders([]string{destination}); err == nil {
+		t.Fatal("the downloads folder was accepted for backup")
+	}
+	if err := os.WriteFile(filepath.Join(downloads, "own.txt"), []byte("own"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.SetFolders([]string{documents, downloads}); err != nil {
+		t.Fatal(err)
+	}
+	backedUp := func() {
+		t.Helper()
+		app.mu.Lock()
+		app.last = nil
+		app.mu.Unlock()
+		app.Now()
+		wait(t, "a backup", func() bool { s := app.Status(); return s.Last != nil && !s.Running })
+	}
+	backedUp()
+	listed, err := app.Browse(ctx, "")
+	if err != nil || len(listed.Entries) != 2 {
+		t.Fatalf("%+v %v", listed, err)
+	}
+	if err := app.SetDestination(documents); err == nil {
+		t.Fatal("downloads may not replace a backed-up folder")
+	}
+	if err := app.Get(nil); err == nil {
+		t.Fatal("downloaded nothing")
+	}
+	finished := func() Download {
+		t.Helper()
+		wait(t, "the download", func() bool { return !app.Status().Download.Active })
+		return app.Status().Download
+	}
+	if err := app.Get([]backup.Entry{{Path: "", Dir: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if d := finished(); d.Saved != 2 || d.Failed != 0 {
+		t.Fatalf("%+v", d)
+	}
+	got := filepath.Join(destination, "Test PC", "Documents", "a.txt")
+	if raw, err := os.ReadFile(got); err != nil || string(raw) != "hello" {
+		t.Fatalf("%s: %v", got, err)
+	}
+	found, err := app.Find(ctx, "a.txt")
+	if err != nil || len(found.Entries) != 1 {
+		t.Fatalf("%+v %v", found, err)
+	}
+	if err := app.Get(found.Entries); err != nil {
+		t.Fatal(err)
+	}
+	if d := finished(); d.Saved != 1 {
+		t.Fatalf("%+v", d)
+	}
+	if err := app.OpenDestination(); err != nil || platform.opened != destination {
+		t.Fatal(platform.opened, err)
+	}
+	backedUp()
+	if entries, err := files.List("ann", "Computer backup/Test PC/"+filepath.Base(downloads)); err != nil || len(entries) != 1 || entries[0].Name != "own.txt" {
+		t.Fatalf("downloads were sent back: %+v %v", entries, err)
 	}
 }
 

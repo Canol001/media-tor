@@ -91,8 +91,9 @@ keeping their dates. It never deletes anything, on either side. It needs Android
 Without a camera, install the app from the same page and type the address and
 code into it.
 
-A paired phone can only add files to its own backup folder: it cannot read,
-change or delete anything. Remove a lost phone on the **Backups** page. The app
+A paired phone can add files to its own backup folder and download them back
+(see **Downloading to a device** for more). It can never change or delete
+anything on the server. Remove a lost phone on the **Backups** page. The app
 learns the server's addresses and name, and tries each, so a changed number is
 usually found by the name. Reserving the number in your router is still the
 surest way.
@@ -101,6 +102,35 @@ Build the app with `powershell -File android\build.ps1` (Java 17 and the Android
 SDK). It is signed with a key in `%USERPROFILE%\.mediator`: back that folder up,
 because updates need the same key. Rebuild the server afterwards, which carries
 the app inside it.
+
+## Downloading to a device
+
+Both apps can browse, search and download:
+
+- **Phone:** tap **Browse and download files**. Files are saved in
+  `Downloads / MEDIA-TOR`, keeping their folders, and are not backed up again.
+- **Windows:** open the **Files** tab. Files are saved in
+  `Downloads\MEDIA-TOR`, or a folder you choose, which backups pass over.
+
+**Download this folder** (or **Download all here**) at the top restores a
+device's whole backup. Nothing on the device is overwritten: a different file of
+the same name is saved beside it, and one already there is not fetched again.
+
+At first a device sees **only its own backup**. On the web app's **Backups**
+page, set **Can download** to **All files** to let it reach everything, for
+example to restore an old phone's backup onto a new one. Whoever holds such a
+device can read all your files, so remove it if it is lost. Allowing this needs
+the private `https://` address. Connecting a device again keeps the setting only
+if it was still connected; otherwise allow it again.
+
+Downloading works where backup does: on your home network.
+
+## Connecting a device again
+
+A device that connects again, for example after **Disconnect** or after the app
+was reinstalled, continues in its earlier folder, so nothing is sent twice. This
+needs the current apps. A device removed on the **Backups** page and added
+under the same name also takes up its folder again.
 
 ## Windows backup
 
@@ -149,6 +179,10 @@ What it does:
 - Preview pictures, video, audio, PDF and text
 - Select several items; move them by dragging or from a menu; rename and copy;
   download folders and selections as ZIP
+- Open a ZIP file to see inside, view or download single files, and extract a
+  file, a folder or everything. Extracting never overwrites, and is refused if
+  the disk would fill. Password-protected files cannot be extracted; other
+  archive types (RAR, 7z) cannot be opened
 - Search by name, recent files, starred items, filters and sorting
 - Trash, emptied automatically after 30 days
 - Space used and free disk space
@@ -232,7 +266,7 @@ A server built this way offers the Windows app only if
 | `deploy` | Installer and Linux service files |
 | `android` | The phone backup app |
 | `internal/phones` | Paired phones and computers |
-| `internal/backup`, `internal/backupapp` | Backing up a computer: engine and settings page |
+| `internal/backup`, `internal/backupapp` | The computer app: backup, downloads and its page |
 | `cmd/mediator-backup` | The Windows backup program |
 | `internal/qr` | The square code for pairing |
 | `internal/mdns` | The server's name on the home network |

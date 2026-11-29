@@ -5,7 +5,7 @@ import { api, urls } from './api.js';
 import { el, ask, confirmAction, dialog, toast, openMenu, plural } from './ui.js';
 import { state, app, join, parentOf, nameOf, inside, keyOf, hashFor, freeName } from './state.js';
 import { Tree } from './tree.js';
-import { preview, viewable, isPicture, isSong } from './preview.js';
+import { preview, viewable, isPicture, isSong, isArchive } from './preview.js';
 import * as player from './player.js';
 import { pickFiles, pickFolder } from './upload.js';
 
@@ -225,7 +225,10 @@ export function itemEntries(items) {
   const allStarred = items.every((i) => i.starred);
   const away = one && state.route.place !== 'drive';
   return [
-    one && { label: one.dir ? 'Open' : isSong(one) ? 'Play' : 'Preview', icon: one.dir ? 'folder' : isSong(one) ? 'play' : 'eye', run: () => open(one) },
+    one && {
+      label: one.dir ? 'Open' : isSong(one) ? 'Play' : isArchive(one) ? 'See contents' : 'Preview',
+      icon: one.dir ? 'folder' : isSong(one) ? 'play' : 'eye', run: () => open(one),
+    },
     one && isPicture(one) && { label: 'View full screen', icon: 'screen', run: () => fullScreen(one) },
     one && !one.dir && viewable(one.name) && { label: 'Open in new tab', icon: 'external', run: () => window.open(urls.view(one.path), '_blank', 'noopener') },
     away && { label: 'Show file location', icon: 'drive', run: () => app.go('drive', parentOf(one.path), keyOf(one)) },

@@ -95,18 +95,18 @@ func TestBackup(t *testing.T) {
 	wrong := w.invite
 	wrong.Code = "AAAA-AAAA-AAAA"
 	var refused *backup.Refused
-	if _, err := backup.Pair(ctx, wrong, "PC"); !errors.As(err, &refused) || !strings.Contains(err.Error(), "wrong or has expired") {
+	if _, err := backup.Pair(ctx, wrong, "PC", backup.Identity{}); !errors.As(err, &refused) || !strings.Contains(err.Error(), "wrong or has expired") {
 		t.Fatalf("wrong code: %v", err)
 	}
 	other := w.invite
 	other.Fingerprint = strings.Repeat("0", 64)
-	if _, err := backup.Pair(ctx, other, "PC"); err == nil || !strings.Contains(err.Error(), "not the server") {
+	if _, err := backup.Pair(ctx, other, "PC", backup.Identity{}); err == nil || !strings.Contains(err.Error(), "not the server") {
 		t.Fatalf("another certificate: %v", err)
 	}
 	// The first address leads nowhere.
 	moved := w.invite
 	moved.Addresses = []string{"127.0.0.1:1", w.address}
-	pairing, err := backup.Pair(ctx, moved, "Study PC")
+	pairing, err := backup.Pair(ctx, moved, "Study PC", backup.Identity{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,6 +241,124 @@ func TestBackup(t *testing.T) {
 	write(t, filepath.Join(documents, "late.txt"), "late", then)
 	if _, err = run(ctx, nil); !errors.As(err, &refused) || refused.Status != http.StatusUnauthorized {
 		t.Fatalf("removed: %v", err)
+	}
+}
+
+func TestDownload(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	pairing, err := backup.Pair(ctx, w.invite, "PC", backup.Identity{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(t.TempDir(), "Stuff")
+	then := time.Date(2022, 2, 3, 4, 5, 6, 0, time.UTC)
+	big := make([]byte, 6<<20)
+	random := rand.NewChaCha8([32]byte{2})
+	random.Read(big)
+	write(t, filepath.Join(source, "big.bin"), string(big), then)
+	write(t, filepath.Join(source, "sub", "small.txt"), "small", then)
+	write(t, filepath.Join(source, "empty"), "", then)
+	journal, err := backup.OpenJournal(filepath.Join(t.TempDir(), "done"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backup.Run(ctx, pairing, []backup.Folder{{Path: source, Label: "Stuff"}}, journal, func(backup.Progress) {}); err != nil {
+		t.Fatal(err)
+	}
+	client, err := backup.Connect(ctx, pairing.Addresses[:1], pairing.Fingerprint, pairing.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	top, err := client.List(ctx, "")
+	if err != nil || top.All || top.Name != "PC" || len(top.Entries) != 1 || !top.Entries[0].Dir {
+		t.Fatalf("%+v %v", top, err)
+	}
+	found, err := client.Search(ctx, "small")
+	if err != nil || len(found.Entries) != 1 || found.Entries[0].Path != "Stuff/sub/small.txt" {
+		t.Fatalf("%+v %v", found, err)
+	}
+	all, err := client.Files(ctx, "Stuff")
+	if err != nil || len(all.Entries) != 3 {
+		t.Fatalf("%+v %v", all, err)
+	}
+	into := t.TempDir()
+	wanted := map[string]backup.Wanted{}
+	for _, e := range all.Entries {
+		wanted[e.Name] = backup.Wanted{Entry: e, To: e.Path}
+	}
+	read := func(path string) string {
+		t.Helper()
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	// Stopped part way, then continued from there.
+	stopping, stop := context.WithCancel(ctx)
+	if _, _, err := client.Download(stopping, wanted["big.bin"], into, func(n int64) {
+		if n > 2<<20 {
+			stop()
+		}
+	}); err == nil {
+		t.Fatal("was not stopped")
+	}
+	parts, _ := filepath.Glob(filepath.Join(into, "Stuff", "*.part"))
+	if len(parts) != 1 {
+		t.Fatalf("%q", parts)
+	}
+	kept, err := os.Stat(parts[0])
+	if err != nil || kept.Size() < 2<<20 {
+		t.Fatal("nothing kept", err)
+	}
+	first := int64(-1)
+	saved, already, err := client.Download(ctx, wanted["big.bin"], into, func(n int64) {
+		if first < 0 {
+			first = n
+		}
+	})
+	if err != nil || already || read(saved) != string(big) || first <= kept.Size() {
+		t.Fatalf("resume: %v %v from %d, had %d", err, already, first, kept.Size())
+	}
+	if info, _ := os.Stat(saved); !info.ModTime().Equal(then) {
+		t.Fatal("date lost")
+	}
+	if parts, _ = filepath.Glob(filepath.Join(into, "Stuff", "*.part")); len(parts) != 0 {
+		t.Fatalf("left over: %q", parts)
+	}
+	// The same file again is recognised; another of that name goes beside it.
+	if _, already, err = client.Download(ctx, wanted["big.bin"], into, nil); err != nil || !already {
+		t.Fatal("fetched twice", err)
+	}
+	mine := filepath.Join(into, "Stuff", "sub", "small.txt")
+	write(t, mine, "my own work", time.Now())
+	saved, already, err = client.Download(ctx, wanted["small.txt"], into, nil)
+	if err != nil || already || saved != filepath.Join(into, "Stuff", "sub", "small (2).txt") || read(saved) != "small" || read(mine) != "my own work" {
+		t.Fatalf("%q %v %v", saved, already, err)
+	}
+	if again, already, err := client.Download(ctx, wanted["small.txt"], into, nil); err != nil || !already || again != saved {
+		t.Fatalf("%q %v %v", again, already, err)
+	}
+	if saved, _, err = client.Download(ctx, wanted["empty"], into, nil); err != nil || read(saved) != "" {
+		t.Fatal(err)
+	}
+	// A server naming places elsewhere gets nowhere.
+	for _, to := range []string{"../../escape.txt", `..\..\escape.txt`, "/escape.txt", "C:/escape.txt", "a/../../escape.txt", ""} {
+		path, err := backup.Place(into, to)
+		if err != nil {
+			continue
+		}
+		if rel, err := filepath.Rel(into, path); err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			t.Fatalf("%q goes to %q", to, path)
+		}
+	}
+	gone := wanted["small.txt"]
+	gone.Path, gone.To = "Stuff/missing", "missing"
+	var refused *backup.Refused
+	if _, _, err := client.Download(ctx, gone, into, nil); !errors.As(err, &refused) || refused.Status != 404 {
+		t.Fatal(err)
 	}
 }
 

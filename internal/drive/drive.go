@@ -26,6 +26,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"mediator/internal/monitor"
 )
 
 var (
@@ -58,6 +60,10 @@ type Drive struct {
 	// Making thumbnails takes much memory and processor time, so only a few
 	// are made at once.
 	thumbSlots chan struct{}
+	unpacking  chan struct{} // likewise for unpacking ZIP files
+
+	// space reports the size of the disk holding the files and what is free.
+	space func() (size, free uint64)
 }
 
 // New returns a drive rooted at base.
@@ -65,7 +71,8 @@ func New(base string) (*Drive, error) {
 	if err := os.MkdirAll(base, 0o700); err != nil {
 		return nil, err
 	}
-	return &Drive{base: base, busy: map[string]bool{}, thumbSlots: make(chan struct{}, 2)}, nil
+	return &Drive{base: base, busy: map[string]bool{}, thumbSlots: make(chan struct{}, 2), unpacking: make(chan struct{}, 1),
+		space: func() (uint64, uint64) { return monitor.DiskSpace(base) }}, nil
 }
 
 // open returns the root of one user's directory, creating it if needed.

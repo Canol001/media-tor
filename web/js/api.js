@@ -10,8 +10,8 @@ export class ApiError extends Error {
 let signedOut = () => {};
 export const onSignedOut = (handler) => { signedOut = handler; };
 
-export async function api(method, url, body) {
-  const options = { method, headers: {} };
+export async function api(method, url, body, signal) {
+  const options = { method, headers: {}, signal };
   if (body instanceof Blob) {
     options.headers['Content-Type'] = 'application/octet-stream';
     options.body = body;
@@ -38,6 +38,8 @@ const query = (params) => new URLSearchParams(params).toString();
 export const urls = {
   download: (path) => '/api/download?' + query({ path }),
   view: (path) => '/api/view?' + query({ path }),
+  // One file from inside a ZIP file, to save, or with show to open.
+  packed: (path, entry, show) => '/api/archive/file?' + query({ path, entry, ...(show ? { view: '1' } : {}) }),
   // The date in the address makes the browser fetch a changed picture again.
   thumb: (item) => '/api/thumb?' + query({ path: item.path, v: item.modified }),
 };

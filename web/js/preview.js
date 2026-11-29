@@ -3,6 +3,7 @@
 import { urls, downloadFile } from './api.js';
 import { el, icon, fileIcon, extension, kindOf, formatSize } from './ui.js';
 import * as player from './player.js';
+import { browseArchive } from './archive.js';
 
 const shownImages = 'jpg jpeg png gif webp bmp avif svg'.split(' ');
 const shownVideo = 'mp4 m4v webm ogv mov'.split(' ');
@@ -14,6 +15,7 @@ const shown = new Set([...shownImages, ...shownVideo, ...shownAudio, ...shownTex
 export const viewable = (name) => shown.has(extension(name));
 export const isPicture = (item) => !item.dir && shownImages.includes(extension(item.name));
 export const isSong = (item) => !item.dir && shownAudio.includes(extension(item.name));
+export const isArchive = (item) => !item.dir && extension(item.name) === 'zip';
 
 let viewer = null;
 export const previewOpen = () => viewer !== null;
@@ -70,6 +72,8 @@ function body(item) {
 
 export function preview(item, siblings) {
   closePreview();
+  // A ZIP file is opened like a folder.
+  if (isArchive(item)) return browseArchive(item);
   // Two things must not sound at once.
   if ([...shownAudio, ...shownVideo].includes(extension(item.name))) player.pause();
   const returnTo = document.activeElement;

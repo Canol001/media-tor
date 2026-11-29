@@ -48,9 +48,16 @@ func (s *server) view(w http.ResponseWriter, r *http.Request, user string) {
 		return
 	}
 	h := w.Header()
-	h.Set("Content-Type", contentType)
 	h.Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": info.Name()}))
 	h.Set("Cache-Control", "private, no-cache")
+	showAs(h, contentType)
+	http.ServeContent(w, r, "", info.ModTime(), f)
+}
+
+// showAs sets the headers under which a person's file may be shown in the
+// browser without being able to act as part of this web app.
+func showAs(h http.Header, contentType string) {
+	h.Set("Content-Type", contentType)
 	// Even if opened directly, a file can load nothing but itself.
 	const own = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'"
 	switch {
@@ -67,11 +74,15 @@ func (s *server) view(w http.ResponseWriter, r *http.Request, user string) {
 		// cookie to fetch more of the file.
 		h.Set("Content-Security-Policy", own)
 	}
-	http.ServeContent(w, r, "", info.ModTime(), f)
 }
 
 func (s *server) thumb(w http.ResponseWriter, r *http.Request, user string) {
-	f, err := s.drive.Thumbnail(user, r.URL.Query().Get("path"))
+	s.sendThumb(w, r, user, r.URL.Query().Get("path"))
+}
+
+// sendThumb sends the small picture of one of a user's files.
+func (s *server) sendThumb(w http.ResponseWriter, r *http.Request, user, path string) {
+	f, err := s.drive.Thumbnail(user, path)
 	if err != nil {
 		fail(w, err)
 		return

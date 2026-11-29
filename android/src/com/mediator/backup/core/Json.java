@@ -22,6 +22,12 @@ final class Json {
         return new Json((Map<?, ?>) v);
     }
 
+    /** An object found inside a parsed answer. */
+    static Json of(Object value) throws IOException {
+        if (value instanceof Map) return new Json((Map<?, ?>) value);
+        throw new IOException("unexpected answer from the server");
+    }
+
     String string(String name) throws IOException {
         Object v = values.get(name);
         if (v instanceof String) return (String) v;

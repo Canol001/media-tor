@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/http"
 	"time"
+
+	"mediator/internal/backup"
 )
 
 // The settings page is a web page this program serves to this computer only.
@@ -71,6 +73,7 @@ func (a *App) handler(host, key string) http.Handler {
 		Link, Address, Code, Name string
 		Folders                   []string
 		On                        bool
+		Items                     []backup.Entry
 	}
 	api := func(pattern string, act func(http.ResponseWriter, *http.Request, input)) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
@@ -80,7 +83,7 @@ func (a *App) handler(host, key string) http.Handler {
 			}
 			var in input
 			if r.Method == http.MethodPost {
-				if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+				if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&in); err != nil {
 					answer(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 					return
 				}
@@ -108,6 +111,44 @@ func (a *App) handler(host, key string) http.Handler {
 	})
 	api("POST /api/pause", func(w http.ResponseWriter, _ *http.Request, in input) { done(w, a.SetPaused(in.On)) })
 	api("POST /api/autostart", func(w http.ResponseWriter, _ *http.Request, in input) { done(w, a.platform.SetAutostart(in.On)) })
+	// The server's files.
+	listed := func(w http.ResponseWriter, l backup.Listing, err error) {
+		if err != nil {
+			done(w, err)
+			return
+		}
+		answer(w, http.StatusOK, l)
+	}
+	api("GET /api/files", func(w http.ResponseWriter, r *http.Request, _ input) {
+		l, err := a.Browse(r.Context(), r.URL.Query().Get("path"))
+		listed(w, l, err)
+	})
+	api("GET /api/search", func(w http.ResponseWriter, r *http.Request, _ input) {
+		l, err := a.Find(r.Context(), r.URL.Query().Get("q"))
+		listed(w, l, err)
+	})
+	api("GET /api/thumb", func(w http.ResponseWriter, r *http.Request, _ input) {
+		picture, err := a.Thumbnail(r.Context(), r.URL.Query().Get("path"))
+		if err != nil {
+			done(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = w.Write(picture)
+	})
+	api("POST /api/get", func(w http.ResponseWriter, _ *http.Request, in input) { done(w, a.Get(in.Items)) })
+	api("POST /api/get/cancel", func(w http.ResponseWriter, _ *http.Request, _ input) {
+		a.CancelGet()
+		done(w, nil)
+	})
+	api("POST /api/destination", func(w http.ResponseWriter, _ *http.Request, _ input) {
+		folder, err := a.platform.PickFolder()
+		if err == nil && folder != "" {
+			err = a.SetDestination(folder)
+		}
+		done(w, err)
+	})
+	api("POST /api/destination/open", func(w http.ResponseWriter, _ *http.Request, _ input) { done(w, a.OpenDestination()) })
 	api("POST /api/quit", func(w http.ResponseWriter, _ *http.Request, _ input) {
 		answer(w, http.StatusOK, map[string]bool{"quitting": true})
 		_ = http.NewResponseController(w).Flush()
@@ -129,7 +170,7 @@ func (a *App) handler(host, key string) http.Handler {
 			return
 		}
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cache-Control", "no-store")

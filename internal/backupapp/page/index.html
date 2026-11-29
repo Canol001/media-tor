@@ -13,6 +13,42 @@
     <h1><img src="icon.svg" alt="" width="22" height="22"> MEDIA-TOR Backup</h1>
     <p id="gone" class="notice" hidden></p>
 
+    <nav id="tabs" class="tabs" hidden>
+      <button id="tab-backup" aria-pressed="true">Backup</button>
+      <button id="tab-files" aria-pressed="false">Files</button>
+    </nav>
+
+    <section id="files" hidden>
+      <h2 id="where">Files</h2>
+      <form id="search-form" role="search">
+        <input id="search" type="search" placeholder="Search" aria-label="Search the server" autocomplete="off">
+        <button type="button" id="layout">Grid</button>
+      </form>
+      <p id="scope" class="muted"></p>
+      <div id="path" class="path"></div>
+      <div class="row">
+        <button id="get" class="primary" disabled>Download</button>
+        <button id="get-all">Download this folder</button>
+        <button id="again">Refresh</button>
+      </div>
+      <p id="files-error" class="error" role="alert"></p>
+      <div id="entries" class="entries list"></div>
+    </section>
+
+    <section id="downloads" hidden>
+      <h2 id="get-title">Downloads</h2>
+      <p id="get-detail"></p>
+      <progress id="get-bar" max="100" hidden></progress>
+      <ul id="get-problems" class="problems"></ul>
+      <p>Saved to <span id="destination"></span></p>
+      <div class="row">
+        <button id="open-destination">Open folder</button>
+        <button id="change-destination">Change…</button>
+        <button id="cancel-get" hidden>Cancel</button>
+      </div>
+      <p class="muted">Nothing on this computer is overwritten: a different file of the same name is saved beside it. The downloads folder is not backed up.</p>
+    </section>
+
     <section id="connect" hidden>
       <h2>Connect to your server</h2>
       <p>In your server’s web page open <b>Backups</b>, press <b>Show pairing code</b>, and copy the link for a Windows computer.</p>

@@ -21,6 +21,34 @@ a { color: var(--accent); }
 button.primary { color: #fff; background: var(--accent); border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: default; }
 form button { justify-self: end; }
+main.wide { max-width: 900px; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
+.tabs button { background: none; border-color: transparent; border-bottom: 2px solid transparent; }
+.tabs button[aria-pressed="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+#search-form { display: flex; gap: 8px; }
+#search-form input { flex: 1; min-width: 0; }
+#search-form button { justify-self: auto; }
+.path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.link { min-height: 0; padding: 2px 4px; color: var(--accent); background: none; border: 0; overflow-wrap: anywhere; text-align: left; }
+.link:disabled { color: var(--text); opacity: 1; }
+.entries { display: grid; border-top: 1px solid var(--line); }
+.entry { display: grid; align-items: center; min-width: 0; }
+.entry input { margin: 0; }
+.entry .open { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 34px; padding: 2px 0; background: none; border: 0; font-weight: normal; text-align: left; }
+.entry .open span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.entry .about { color: var(--muted); white-space: nowrap; }
+.face { display: grid; place-items: center; flex: none; width: 28px; height: 28px; overflow: hidden; color: #fff; font-size: 9px; font-weight: bold; background: #6d6d6d; text-transform: uppercase; }
+.face.folder { background: var(--accent); }
+.face img { width: 100%; height: 100%; object-fit: cover; }
+.list .entry { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; border-bottom: 1px solid var(--line); }
+.grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; padding-top: 8px; border-top: 0; }
+.grid .entry { position: relative; align-content: start; background: var(--field); border: 1px solid var(--line); }
+.grid .entry input { position: absolute; top: 6px; left: 6px; z-index: 1; }
+.grid .open { flex-direction: column; gap: 4px; padding: 6px; text-align: center; }
+.grid .face { width: 100%; height: 100px; font-size: 13px; }
+.grid .about { padding: 0 6px 6px; text-align: center; font-size: 11px; }
+.empty { padding: 14px 0; color: var(--muted); }
+#destination { overflow-wrap: anywhere; font-weight: bold; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 ul { list-style: none; }
 #folder-list li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }

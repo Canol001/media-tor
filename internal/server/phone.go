@@ -46,7 +46,7 @@ type phoneSupport struct {
 	addresses   func() []netip.Prefix
 
 	mu     sync.Mutex
-	logged map[string]time.Time // when each computer's backup was last recorded
+	logged map[string]time.Time // when a device's busy work was last recorded
 }
 
 // WithPhones lets phones back up to this server over HTTPS. name is a name the
@@ -105,6 +105,7 @@ func (s *server) phoneRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/phones", s.signedIn(s.phoneList))
 	mux.Handle("POST /api/phones/code", s.signedIn(s.phoneCode))
 	mux.Handle("DELETE /api/phones/{id}", s.signedIn(s.phoneRemove))
+	mux.Handle("POST /api/phones/{id}/access", s.signedIn(s.phoneAccess))
 
 	encrypted := func(h http.HandlerFunc) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -123,6 +124,12 @@ func (s *server) phoneRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /phone/have", encrypted(s.asPhone(s.phoneHave)))
 	mux.Handle("POST /phone/uploads", encrypted(s.asPhone(s.phoneStart)))
 	mux.Handle("POST /phone/uploads/{id}", encrypted(s.asPhone(s.phoneChunk)))
+	// Fetching.
+	mux.Handle("GET /phone/list", encrypted(s.asPhone(s.phoneBrowse)))
+	mux.Handle("GET /phone/tree", encrypted(s.asPhone(s.phoneTree)))
+	mux.Handle("GET /phone/search", encrypted(s.asPhone(s.phoneSearch)))
+	mux.Handle("GET /phone/file", encrypted(s.asPhone(s.phoneFile)))
+	mux.Handle("GET /phone/thumb", encrypted(s.asPhone(s.phoneThumb)))
 }
 
 // --- In the web app ---
@@ -184,7 +191,7 @@ func (s *server) phoneRemove(w http.ResponseWriter, r *http.Request, user string
 // --- From the phone ---
 
 func (s *server) phonePair(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Name, Proof, Kind string }
+	var in struct{ Name, Proof, Kind, Device, Previous string }
 	if !decode(w, r, &in) {
 		return
 	}
@@ -192,7 +199,8 @@ func (s *server) phonePair(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		client = r.RemoteAddr
 	}
-	phone, token, proof, err := s.phones.store.Pair(client, in.Kind, in.Name, in.Proof, s.phones.fingerprint)
+	claim := phones.Claim{Kind: in.Kind, Name: in.Name, Device: in.Device, Previous: in.Previous}
+	phone, token, proof, err := s.phones.store.Pair(client, claim, in.Proof, s.phones.fingerprint)
 	switch {
 	case errors.Is(err, phones.ErrCode):
 		reply(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
@@ -201,9 +209,14 @@ func (s *server) phonePair(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		fail(w, err)
 	default:
-		what := "Paired phone"
+		what := "Paired "
+		if phone.Returning {
+			what = "Reconnected "
+		}
 		if phone.Kind == phones.Computer {
-			what = "Paired computer"
+			what += "computer"
+		} else {
+			what += "phone"
 		}
 		s.log(phone.User, what, phone.Name+" from "+client, nil)
 		asked, _, err := net.SplitHostPort(r.Host)
@@ -220,7 +233,7 @@ type phoneHandler func(w http.ResponseWriter, r *http.Request, p phones.Phone)
 func (s *server) asPhone(h phoneHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
-			if p, ok := s.phones.store.Authenticate(token); ok {
+			if p, ok := s.phones.store.Authenticate(token, r.Header.Get("X-Device")); ok {
 				// Removing the account ends its phones' access too.
 				if names, err := s.auth.List(); err == nil {
 					for _, name := range names {
@@ -252,14 +265,29 @@ func (s *server) logBackup(p phones.Phone, path string) {
 		s.log(p.User, "Phone backup", path, nil)
 		return
 	}
+	s.logNow(p, "Computer backup", path)
+}
+
+// logDevice records what a device did, but only now and then.
+func (s *server) logDevice(p phones.Phone, what, path string) {
+	if p.Kind == phones.Computer {
+		what += " computer"
+	} else {
+		what += " phone"
+	}
+	s.logNow(p, what, path)
+}
+
+func (s *server) logNow(p phones.Phone, what, path string) {
+	key := p.ID + "\x00" + what
 	s.phones.mu.Lock()
-	recent := time.Since(s.phones.logged[p.ID]) < 10*time.Minute
+	recent := time.Since(s.phones.logged[key]) < 10*time.Minute
 	if !recent {
-		s.phones.logged[p.ID] = time.Now()
+		s.phones.logged[key] = time.Now()
 	}
 	s.phones.mu.Unlock()
 	if !recent {
-		s.log(p.User, "Computer backup", path, nil)
+		s.log(p.User, what, path, nil)
 	}
 }
 

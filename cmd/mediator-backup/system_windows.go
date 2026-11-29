@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -75,6 +77,26 @@ func (s *system) ComputerName() string {
 	return name
 }
 
+// DeviceID is made from Windows' own number for this installation and the
+// account's, scrambled so that neither can be read from it.
+func (s *system) DeviceID() string {
+	key, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Cryptography`, registry.QUERY_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		return ""
+	}
+	defer key.Close()
+	machine, _, err := key.GetStringValue("MachineGuid")
+	if err != nil || machine == "" {
+		return ""
+	}
+	account, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("MEDIA-TOR\x00" + machine + "\x00" + account.User.Sid.String()))
+	return hex.EncodeToString(sum[:])
+}
+
 // Suggested lists the folders most worth keeping.
 func (s *system) Suggested() []string {
 	var out []string
@@ -86,6 +108,35 @@ func (s *system) Suggested() []string {
 		}
 	}
 	return out
+}
+
+// Downloads is the person's Downloads folder.
+func (s *system) Downloads() string {
+	if v := os.Getenv("MEDIATOR_BACKUP_DOWNLOADS"); v != "" {
+		return v // set by tests
+	}
+	path, err := windows.KnownFolderPath(windows.FOLDERID_Downloads, 0)
+	if err != nil {
+		return ""
+	}
+	return path
+}
+
+// OpenFolder shows a folder in Explorer. "explore" only ever opens folders, so
+// nothing downloaded can be started this way.
+func (s *system) OpenFolder(path string) error {
+	if os.Getenv("MEDIATOR_BACKUP_NO_BROWSER") != "" {
+		return nil // set by tests
+	}
+	verb, err := windows.UTF16PtrFromString("explore")
+	if err != nil {
+		return err
+	}
+	target, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	return windows.ShellExecute(0, verb, target, nil, nil, windows.SW_SHOWNORMAL)
 }
 
 // Forbidden lists Windows' own folders and installed programs.

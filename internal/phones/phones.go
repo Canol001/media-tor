@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -44,11 +45,17 @@ const Computer = "computer"
 
 // Phone is a paired device.
 type Phone struct {
-	ID        string    `json:"id"`
-	Kind      string    `json:"kind,omitempty"`
-	Name      string    `json:"name"` // also its backup folder's name
-	User      string    `json:"user"`
-	TokenHash string    `json:"tokenHash,omitempty"`
+	ID        string `json:"id"`
+	Kind      string `json:"kind,omitempty"`
+	Name      string `json:"name"` // also its backup folder's name
+	User      string `json:"user"`
+	TokenHash string `json:"tokenHash,omitempty"`
+	// AllFiles lets the device download everything, not only its own backup.
+	AllFiles bool `json:"allFiles,omitempty"`
+	// Device is what the device calls itself, the same each time it connects.
+	Device string `json:"device,omitempty"`
+	// Returning means this pairing took up an earlier one.
+	Returning bool      `json:"-"`
 	Created   time.Time `json:"created"`
 	LastSeen  time.Time `json:"lastSeen"`
 }
@@ -135,12 +142,48 @@ func tokenHash(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Pair adds a device that proves it knows a live code. client is the caller's
-// address, for limiting attempts. It returns the device, its token and the
-// server's own proof.
-func (s *Store) Pair(client, kind, name, proof, fingerprint string) (Phone, string, string, error) {
-	if kind != Computer {
-		kind = ""
+// Claim is what a device says about itself when it pairs.
+type Claim struct {
+	Kind, Name string
+	// Device stays the same for one device; empty from earlier apps.
+	Device string
+	// Previous is the token it had here, if it is connecting again.
+	Previous string
+}
+
+var devicePattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// earlier finds the pairing this device had before, so that it goes on with the
+// same folder instead of sending everything again into a new one. The caller
+// holds s.mu.
+func (s *Store) earlier(user string, claim Claim) int {
+	same := func(p Phone) bool { return p.User == user && p.Kind == claim.Kind }
+	if claim.Previous != "" {
+		hash := tokenHash(claim.Previous)
+		if i := slices.IndexFunc(s.list, func(p Phone) bool { return same(p) && p.TokenHash == hash }); i >= 0 {
+			return i
+		}
+	}
+	found := -1
+	if claim.Device != "" {
+		for i, p := range s.list {
+			if same(p) && p.Device == claim.Device && (found < 0 || p.LastSeen.After(s.list[found].LastSeen)) {
+				found = i
+			}
+		}
+	}
+	return found
+}
+
+// Pair adds a device that proves it knows a live code, or takes up its earlier
+// pairing. client is the caller's address, for limiting attempts. It returns
+// the device, its token and the server's own proof.
+func (s *Store) Pair(client string, claim Claim, proof, fingerprint string) (Phone, string, string, error) {
+	if claim.Kind != Computer {
+		claim.Kind = ""
+	}
+	if !devicePattern.MatchString(claim.Device) {
+		claim.Device = ""
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -167,11 +210,26 @@ func (s *Store) Pair(client, kind, name, proof, fingerprint string) (Phone, stri
 		delete(s.codes, plain)
 		delete(s.tries, client)
 		token := rand.Text()
-		p := Phone{
-			ID: strings.ToLower(rand.Text()), Kind: kind, Name: s.freeName(c.user, name, kind), User: c.user,
-			TokenHash: tokenHash(token), Created: now, LastSeen: now,
+		i := s.earlier(c.user, claim)
+		// Being allowed everything outlasts a new pairing only if the device
+		// proves it is the same one by the token it still holds.
+		if i >= 0 && s.list[i].TokenHash != tokenHash(claim.Previous) {
+			s.list[i].AllFiles = false
 		}
-		s.list = append(s.list, p)
+		if i < 0 {
+			s.list = append(s.list, Phone{
+				ID: strings.ToLower(rand.Text()), Kind: claim.Kind, Name: s.freeName(c.user, claim.Name, claim.Kind),
+				User: c.user, Created: now,
+			})
+			i = len(s.list) - 1
+		}
+		// The name, and so the folder, stays. The old token stops working.
+		s.list[i].TokenHash, s.list[i].LastSeen = tokenHash(token), now
+		if claim.Device != "" {
+			s.list[i].Device = claim.Device
+		}
+		p := s.list[i]
+		p.Returning = p.Created != now
 		if err := s.save(); err != nil {
 			return Phone{}, "", "", err
 		}
@@ -204,8 +262,9 @@ func (s *Store) freeName(user, want, kind string) string {
 	return name
 }
 
-// Authenticate returns the phone a token belongs to.
-func (s *Store) Authenticate(token string) (Phone, bool) {
+// Authenticate returns the device a token belongs to. device is what it calls
+// itself; it is remembered, which teaches pairings made by earlier apps.
+func (s *Store) Authenticate(token, device string) (Phone, bool) {
 	hash := tokenHash(token)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -213,9 +272,13 @@ func (s *Store) Authenticate(token string) (Phone, bool) {
 	if i < 0 {
 		return Phone{}, false
 	}
-	if time.Since(s.list[i].LastSeen) > seenInterval {
+	learn := devicePattern.MatchString(device) && s.list[i].Device != device
+	if learn {
+		s.list[i].Device = device
+	}
+	if learn || time.Since(s.list[i].LastSeen) > seenInterval {
 		s.list[i].LastSeen = time.Now()
-		_ = s.save() // only the "last seen" time is at stake
+		_ = s.save() // tried again next time
 	}
 	return s.list[i], true
 }
@@ -227,11 +290,24 @@ func (s *Store) List(user string) []Phone {
 	out := []Phone{}
 	for _, p := range s.list {
 		if p.User == user {
-			p.TokenHash = ""
+			p.TokenHash, p.Device = "", ""
 			out = append(out, p)
 		}
 	}
 	return out
+}
+
+// SetAccess says whether a user's device may download everything, and returns
+// its name.
+func (s *Store) SetAccess(user, id string, all bool) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.list, func(p Phone) bool { return p.ID == id && p.User == user })
+	if i < 0 {
+		return "", ErrNone
+	}
+	s.list[i].AllFiles = all
+	return s.list[i].Name, s.save()
 }
 
 // Remove unpairs a user's phone and returns its name. Its files stay.

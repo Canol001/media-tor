@@ -22,7 +22,7 @@ New-Item -ItemType Directory -Force "$out\gen", "$out\classes", "$out\dex" | Out
 Invoke-Tool "$tools\aapt2.exe" @('compile', '--dir', "$here\res", '-o', "$out\res.zip")
 Invoke-Tool "$tools\aapt2.exe" @('link', '-o', "$out\unsigned.apk", '--manifest', "$here\AndroidManifest.xml",
     '-I', $platform, '--java', "$out\gen", '--min-sdk-version', '29', '--target-sdk-version', '33',
-    '--version-code', '2', '--version-name', '1.1', "$out\res.zip")
+    '--version-code', '4', '--version-name', '1.3', "$out\res.zip")
 
 $sources = @(Get-ChildItem -Recurse -Filter *.java "$here\src", "$out\gen" | ForEach-Object FullName)
 Invoke-Tool "$jdk\bin\javac.exe" (@('-nowarn', '-encoding', 'UTF-8', '-source', '11', '-target', '11',

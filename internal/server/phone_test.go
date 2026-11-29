@@ -177,7 +177,7 @@ func TestPhoneBackup(t *testing.T) {
 	f.call(other, "DELETE", "/api/phones/"+list.Phones[0].ID, "", 404)
 
 	again, err := phones.Open(filepath.Join(dir, "phones.json"))
-	if _, ok := again.Authenticate(token); err != nil || !ok {
+	if _, ok := again.Authenticate(token, ""); err != nil || !ok {
 		t.Fatal("pairing did not survive a restart")
 	}
 	f.call(web, "DELETE", "/api/phones/"+list.Phones[0].ID, "", 204)
